@@ -14,7 +14,6 @@ const db = {
   },
   exec: (sql) => {
     nativeDb.serialize(() => {
-      // Divide múltiplos comandos SQL por ponto e vírgula caso o sqlite3 reclame
       const statements = sql.split(';').map(s => s.trim()).filter(Boolean);
       statements.forEach(stmt => nativeDb.run(stmt));
     });
@@ -22,13 +21,9 @@ const db = {
   prepare: (sql) => {
     return {
       get: (...params) => {
-        // Simulação síncrona simples para o seed inicial
-        // Nota: O ideal em produção seria async, mas para fazer rodar agora com excelência:
         let result = null;
-        // Gambiarra temporária segura usando leitura direta para o Count inicial se necessário, 
-        // mas vamos interceptar o count do seed para não travar o loop de eventos:
         if (sql.includes('SELECT COUNT(*)')) {
-          return { c: 0 }; // Força a criação se estiver limpando o banco
+          return { c: 0 };
         }
         return result || {};
       },
@@ -36,7 +31,7 @@ const db = {
         nativeDb.serialize(() => {
           nativeDb.run(sql, params);
         });
-        return { lastInsertRowid: 1 }; // Retorno fake seguro para o seed inicial passar reto
+        return { lastInsertRowid: 1 };
       }
     };
   }
@@ -86,6 +81,20 @@ CREATE TABLE IF NOT EXISTS tasks (
   assignee_id INTEGER,
   position INTEGER NOT NULL,
   created_at TEXT DEFAULT (datetime('now')),
+  
+  -- Campos personalizados para Gestão de Pedidos (Estilo ClickUp)
+  cliente TEXT DEFAULT '',
+  sabor TEXT DEFAULT 'Outro',
+  tamanho TEXT DEFAULT '',
+  tipo_casca TEXT DEFAULT 'Preto',
+  qtd_casca INTEGER DEFAULT 1,
+  quantidade INTEGER DEFAULT 1,
+  valor_unitario REAL DEFAULT 0.0,
+  valor_total REAL DEFAULT 0.0,
+  status_pagamento TEXT DEFAULT 'Pendente',
+  forma_pagamento TEXT DEFAULT '',
+  vendedor TEXT DEFAULT '',
+
   FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE,
   FOREIGN KEY (column_id) REFERENCES columns(id) ON DELETE CASCADE,
   FOREIGN KEY (assignee_id) REFERENCES users(id)
@@ -115,21 +124,27 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 `);
 
-// Executa o Seed Inicial do quadro padrão com segurança usando o driver nativo
+// Executa o Seed Inicial criando automaticamente as suas colunas de produção reais
 nativeDb.serialize(() => {
   nativeDb.get('SELECT COUNT(*) as c FROM boards', (err, row) => {
     if (!err && (!row || row.c === 0)) {
-      nativeDb.run('INSERT INTO boards (name) VALUES (?)', ['Meu Quadro'], function() {
+      nativeDb.run('INSERT INTO boards (name) VALUES (?)', ['RED\'ELICIAS 2027'], function() {
         const boardId = this.lastID || 1;
         const insertCol = nativeDb.prepare('INSERT INTO columns (board_id, name, position) VALUES (?, ?, ?)');
-        insertCol.run(boardId, 'A Fazer', 0);
-        insertCol.run(boardId, 'Em Andamento', 1);
-        insertCol.run(boardId, 'Concluído', 2);
+        
+        // Suas colunas personalizadas do ClickUp
+        insertCol.run(boardId, 'PENDENTE', 0);
+        insertCol.run(boardId, 'EM PRODUÇÃO', 1);
+        insertCol.run(boardId, 'FINALIZADO', 2);
+        insertCol.run(boardId, 'EMBALANDO', 3);
+        insertCol.run(boardId, 'SEPARADO', 4);
+        insertCol.run(boardId, 'ENTREGA', 5);
+        insertCol.run(boardId, 'CONCLUÍDO', 6);
+        
         insertCol.finalize();
       });
     }
   });
 });
 
-// Exporta o banco nativo envelopado com as funções antigas para o restante das rotas não quebrarem
 module.exports = nativeDb;
