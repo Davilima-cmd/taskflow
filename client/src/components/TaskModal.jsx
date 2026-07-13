@@ -27,12 +27,12 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
     setValorTotal(total);
   }, [quantidade, valorUnitario]);
 
-  // Sincroniza o Título do card automaticamente com o nome do Cliente se o usuário preferir
+  // Sincroniza o Título do card automaticamente com o nome do Cliente (com dependências corrigidas)
   useEffect(() => {
     if (cliente && !title) {
       setTitle(`Pedido - ${cliente}`);
     }
-  }, [cliente]);
+  }, [cliente, title]);
 
   useEffect(() => {
     function onKey(e) {
@@ -45,7 +45,6 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
   function handleSubmit(e) {
     e.preventDefault();
     
-    // Fallback de segurança para o título obrigatório do Kanban
     const finalTitle = cliente ? `Pedido: ${cliente}` : title;
     if (!finalTitle.trim()) return;
 
@@ -57,7 +56,6 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
       assignee_id: assigneeId || null,
       column_id: columnId,
       
-      // Enviando os novos campos estruturados para o Back-end
       cliente,
       sabor,
       tamanho,
@@ -73,12 +71,12 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose} style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()} style={{ background: '#1e1e24', color: '#fff', borderRadius: '12px', border: '1px solid #2d2d35', maxWidth: '600px', width: '100%', padding: '24px' }}>
+    <div className="modal-backdrop" onMouseDown={onClose} style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999 }}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()} style={{ background: '#1e1e24', color: '#fff', borderRadius: '12px', border: '1px solid #2d2d35', maxWidth: '600px', width: '100%', padding: '24px', overflowY: 'auto', maxHeight: '90vh' }}>
         
-        <div className="modal-title-row" style={{ borderBottom: '1px solid #2d2d35', paddingBottom: '12px', marginBottom: '20px' }}>
-          <h2>{task ? 'Detalhes do Pedido' : 'Adicionar Novo Pedido'}</h2>
-          <button className="icon-btn" onClick={onClose} style={{ color: '#9ca3af' }}>✕</button>
+        <div className="modal-title-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #2d2d35', paddingBottom: '12px', marginBottom: '20px' }}>
+          <h2 style={{ margin: 0, fontSize: '20px' }}>{task ? 'Detalhes do Pedido' : 'Adicionar Novo Pedido'}</h2>
+          <button type="button" className="icon-btn" onClick={onClose} style={{ color: '#9ca3af', background: 'transparent', border: 'none', fontSize: '18px', cursor: 'pointer' }}>✕</button>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -87,11 +85,11 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
           <div className="field-row" style={{ display: 'flex', gap: '16px' }}>
             <div className="field" style={{ flex: 2 }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '4px' }}>Nome do Cliente</label>
-              <input value={cliente} onChange={(e) => setCliente(e.target.value)} placeholder="Ex: Maria Silva" required style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <input value={cliente} onChange={(e) => setCliente(e.target.value)} placeholder="Ex: Maria Silva" required style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
             <div className="field" style={{ flex: 1 }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '4px' }}>Vendedor</label>
-              <input value={vendedor} onChange={(e) => setVendedor(e.target.value)} placeholder="Quem vendeu?" style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <input value={vendedor} onChange={(e) => setVendedor(e.target.value)} placeholder="Quem vendeu?" style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
           </div>
 
@@ -111,7 +109,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
 
             <div className="field" style={{ flex: 1, minWidth: '100px' }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '4px' }}>Tamanho</label>
-              <input value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="P, M, G" style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <input value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="P, M, G" style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
 
             <div className="field" style={{ flex: 1, minWidth: '120px' }}>
@@ -125,25 +123,25 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
 
             <div className="field" style={{ width: '80px' }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '4px' }}>Qtd Casca</label>
-              <input type="number" min="1" value={qtdCasca} onChange={(e) => setQtdCasca(e.target.value)} style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <input type="number" min="1" value={qtdCasca} onChange={(e) => setQtdCasca(e.target.value)} style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
           </div>
 
           {/* SEÇÃO 3: Quantidades e Valores Financeiros */}
           <div className="field-row" style={{ display: 'flex', gap: '16px', background: '#222227', padding: '12px', borderRadius: '8px', border: '1px solid #2d2d32' }}>
             <div className="field" style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: '12px', color: '#a3a3a3', marginBottom: '4px' }}>Quantidade total</label>
-              <input type="number" min="1" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} style={{ background: '#18181c', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <label style={{ display: 'block', fontSize: '12px', color: '#a3a3a3', marginBottom: '4px' }}>Quantidade</label>
+              <input type="number" min="1" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} style={{ background: '#18181c', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
 
             <div className="field" style={{ flex: 1 }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#a3a3a3', marginBottom: '4px' }}>Valor Unitário</label>
-              <input type="number" step="0.01" value={valorUnitario} onChange={(e) => setValorUnitario(e.target.value)} style={{ background: '#18181c', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <input type="number" step="0.01" value={valorUnitario} onChange={(e) => setValorUnitario(e.target.value)} style={{ background: '#18181c', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
 
             <div className="field" style={{ flex: 1 }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#ec4899', fontWeight: 'bold', marginBottom: '4px' }}>Valor Total (R$)</label>
-              <input type="number" value={valorTotal} disabled style={{ background: '#2d2d30', color: '#ec4899', fontWeight: 'bold', border: '1px solid #ec4899', padding: '8px', borderRadius: '6px', width: '100%', cursor: 'not-allowed' }} />
+              <input type="number" value={valorTotal} disabled style={{ background: '#2d2d30', color: '#ec4899', fontWeight: 'bold', border: '1px solid #ec4899', padding: '8px', borderRadius: '6px', width: '100%', cursor: 'not-allowed', boxSizing: 'border-box' }} />
             </div>
           </div>
 
@@ -169,14 +167,14 @@ export default function TaskModal({ task, columnId, users, onClose, onSave, onDe
 
             <div className="field" style={{ flex: 1 }}>
               <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '4px' }}>Data de Entrega</label>
-              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
             </div>
           </div>
 
           {/* SEÇÃO 5: Observações adicionais */}
           <div className="field">
             <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '4px' }}>Especificações / Observações</label>
-            <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex: Adicionar laço vermelho para presente..." style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%' }} />
+            <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex: Adicionar laço vermelho para presente..." style={{ background: '#2d2d30', color: '#fff', border: '1px solid #4b5563', padding: '8px', borderRadius: '6px', width: '100%', boxSizing: 'border-box' }} />
           </div>
 
           {/* SEÇÃO DE BOTÕES FINAIS */}
