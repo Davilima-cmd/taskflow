@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 
 export default function TaskModal({ task, columnId, users = [], onClose, onSave, onDelete }) {
-  // Estados padrão obrigatórios do ecossistema do Kanban
+  // Estados padrão mantidos para compatibilidade com o Kanban
   const [title, setTitle] = useState(task?.title || '');
   const [description, setDescription] = useState(task?.description || '');
   const [priority, setPriority] = useState(task?.priority || 'normal');
   const [dueDate, setDueDate] = useState(task?.due_date || '');
   const [assigneeId, setAssigneeId] = useState(task?.assignee_id || '');
 
-  // Estados customizados para os doces (com fallbacks garantidos)
+  // Estados customizados para as encomendas de doces
   const [cliente, setCliente] = useState(task?.cliente || '');
   const [sabor, setSabor] = useState(task?.sabor || 'Kinder Bueno');
   const [tamanho, setTamanho] = useState(task?.tamanho || 'M');
@@ -21,13 +21,13 @@ export default function TaskModal({ task, columnId, users = [], onClose, onSave,
   const [formaPagamento, setFormaPagamento] = useState(task?.forma_pagamento || 'Pix');
   const [vendedor, setVendedor] = useState(task?.vendedor || '');
 
-  // Cálculo do total automático
+  // Atualiza o valor total dinamicamente
   useEffect(() => {
-    const total = (Number(quantidade) || 0) * (Number(valorUnitario) || 0);
-    setValorTotal(total);
+    const totalCalculado = (Number(quantidade) || 0) * (Number(valorUnitario) || 0);
+    setValorTotal(totalCalculado);
   }, [quantidade, valorUnitario]);
 
-  // Tecla de atalho para fechar
+  // Atalho para fechar com a tecla Escape
   useEffect(() => {
     function onKey(e) {
       if (e.key === 'Escape') onClose();
@@ -39,7 +39,6 @@ export default function TaskModal({ task, columnId, users = [], onClose, onSave,
   function handleSubmit(e) {
     e.preventDefault();
     
-    // Define um título automático bonito para o Kanban caso não tenha digitado
     const finalTitle = cliente ? `Pedido: ${cliente}` : (title || 'Novo Pedido');
 
     onSave({
@@ -50,7 +49,7 @@ export default function TaskModal({ task, columnId, users = [], onClose, onSave,
       assignee_id: assigneeId || null,
       column_id: columnId,
       
-      // Envio higienizado dos dados
+      // Enviando campos higienizados (CORRIGIDO: Removido a variável 'total' inexistente)
       cliente: cliente.trim(),
       sabor,
       tamanho,
@@ -58,7 +57,7 @@ export default function TaskModal({ task, columnId, users = [], onClose, onSave,
       qtd_casca: Number(qtdCasca) || 1,
       quantidade: Number(quantidade) || 1,
       valor_unitario: Number(valorUnitario) || 0,
-      valor_total: Number(total) || Number(valorTotal) || 0,
+      valor_total: Number(valorTotal) || 0,
       status_pagamento: statusPagamento,
       forma_pagamento: formaPagamento,
       vendedor: vendedor.trim()
