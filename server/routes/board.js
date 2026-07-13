@@ -5,7 +5,7 @@ const requireAuth = require('../middleware/requireAuth');
 const router = express.Router();
 router.use(requireAuth);
 
-// Retorna o quadro principal com colunas e tarefas
+// Retorna o quadro principal com colunas e tarefas (agora incluindo os campos do pedido)
 router.get('/', (req, res) => {
   db.get('SELECT * FROM boards ORDER BY id LIMIT 1', (err, board) => {
     if (err) return res.status(500).json({ error: 'Erro ao buscar quadro.' });
@@ -34,9 +34,14 @@ router.get('/', (req, res) => {
   });
 });
 
-// Criar tarefa
+// Criar tarefa/pedido com campos personalizados
 router.post('/tasks', (req, res) => {
-  const { column_id, title, description, priority, due_date, assignee_id } = req.body;
+  const { 
+    column_id, title, description, priority, due_date, assignee_id,
+    cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
+    valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor
+  } = req.body;
+  
   if (!column_id || !title) return res.status(400).json({ error: 'Coluna e título são obrigatórios.' });
 
   db.get('SELECT * FROM columns WHERE id = ?', [column_id], (err, col) => {
@@ -46,9 +51,16 @@ router.post('/tasks', (req, res) => {
       const maxPos = row ? row.m : -1;
 
       db.run(
-        `INSERT INTO tasks (board_id, column_id, title, description, priority, due_date, assignee_id, position)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [col.board_id, column_id, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1],
+        `INSERT INTO tasks (
+          board_id, column_id, title, description, priority, due_date, assignee_id, position,
+          cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
+          valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          col.board_id, column_id, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1,
+          cliente || '', sabor || 'Outro', tamanho || '', tipo_casca || 'Preto', Number(qtd_casca) || 1, Number(quantidade) || 1,
+          parseFloat(valor_unitario) || 0.0, parseFloat(valor_total) || 0.0, status_pagamento || 'Pendente', forma_pagamento || '', vendedor || ''
+        ],
         function (err) {
           if (err) return res.status(500).json({ error: 'Erro ao criar tarefa.' });
           res.json({ id: this.lastID });
@@ -58,21 +70,40 @@ router.post('/tasks', (req, res) => {
   });
 });
 
-// Atualizar tarefa (edição de campos)
+// Atualizar tarefa/pedido (Permite alterar todos os campos na janela de detalhes)
 router.put('/tasks/:id', (req, res) => {
-  const { title, description, priority, due_date, assignee_id } = req.body;
+  const { 
+    title, description, priority, due_date, assignee_id,
+    cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
+    valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor
+  } = req.body;
 
   db.get('SELECT * FROM tasks WHERE id = ?', [req.params.id], (err, task) => {
     if (err || !task) return res.status(404).json({ error: 'Tarefa não encontrada.' });
 
     db.run(
-      `UPDATE tasks SET title = ?, description = ?, priority = ?, due_date = ?, assignee_id = ? WHERE id = ?`,
+      `UPDATE tasks SET 
+        title = ?, description = ?, priority = ?, due_date = ?, assignee_id = ?,
+        cliente = ?, sabor = ?, tamanho = ?, tipo_casca = ?, qtd_casca = ?, quantidade = ?,
+        valor_unitario = ?, valor_total = ?, status_pagamento = ?, forma_pagamento = ?, vendedor = ?
+       WHERE id = ?`,
       [
         title ?? task.title,
         description ?? task.description,
         priority ?? task.priority,
         due_date ?? task.due_date,
         assignee_id ?? task.assignee_id,
+        cliente ?? task.cliente,
+        sabor ?? task.sabor,
+        tamanho ?? task.tamanho,
+        tipo_casca ?? task.tipo_casca,
+        qtd_casca ?? task.qtd_casca,
+        quantidade ?? task.quantidade,
+        valor_unitario ?? task.valor_unitario,
+        valor_total ?? task.valor_total,
+        status_pagamento ?? task.status_pagamento,
+        forma_pagamento ?? task.forma_pagamento,
+        vendedor ?? task.vendedor,
         req.params.id
       ],
       function (err) {
