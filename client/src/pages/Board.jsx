@@ -100,7 +100,7 @@ export default function Board() {
   const vendedoresDisponiveis = ['Todos', ...new Set(allTasks.map(t => t.vendedor).filter(Boolean))];
 
   return (
-    <div style={{ padding: '20px', maxWidth: '1600px', margin: '0 auto', fontFamily: 'sans-serif' }}>
+    <div style={{ padding: '20px', maxWidth: '1600px', margin: '0 auto', fontFamily: 'sans-serif', color: '#fff' }}>
       
       {/* SEÇÃO SUPERIOR: Cabeçalho com Nome, Abas e Botão Novo Pedido */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
@@ -180,11 +180,18 @@ export default function Board() {
             return (
               <div
                 key={col.id}
-                className={'board-column' + (dragOverCol === col.id ? ' drag-over' : '')}
                 onDragOver={(e) => { e.preventDefault(); setDragOverCol(col.id); }}
                 onDragLeave={() => setDragOverCol(null)}
                 onDrop={(e) => handleDrop(e, col)}
-                style={{ background: '#18181c', borderRadius: '10px', minWidth: '280px', maxWidth: '280px', padding: '12px', box陰影: '0 4px 6px -1px rgba(0,0,0,0.2)' }}
+                style={{ 
+                  background: dragOverCol === col.id ? '#24242b' : '#18181c', 
+                  borderRadius: '10px', 
+                  minWidth: '280px', 
+                  maxWidth: '280px', 
+                  padding: '12px', 
+                  boxShadow: '0 4px 6px -1px rgba(0,0,0,0.3)',
+                  border: '1px solid #2d2d35'
+                }}
               >
                 {/* Título da Coluna com Contagem */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', color: '#e5e7eb', fontWeight: '600', fontSize: '14px' }}>
@@ -193,3 +200,110 @@ export default function Board() {
                 </div>
 
                 {/* Lista de Pedidos (Cards) */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minHeight: '150px' }}>
+                  {filteredTasks.map((t) => (
+                    <div
+                      key={t.id}
+                      draggable
+                      onDragStart={(e) => e.dataTransfer.setData('text/task-id', t.id)}
+                      onClick={() => setModalState({ task: t, columnId: col.id })}
+                      style={{ background: '#222227', padding: '12px', borderRadius: '8px', border: '1px solid #2d2d35', cursor: 'pointer' }}
+                    >
+                      <div style={{ fontWeight: 'bold', fontSize: '14px', marginBottom: '6px', color: '#fff' }}>
+                        {t.title}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px', color: '#9ca3af' }}>
+                        <div>👤 {t.cliente || 'Sem nome'}</div>
+                        <div>📦 {t.quantidade || 1}x</div>
+                        <div style={{ fontWeight: '600', color: '#f43f5e' }}>💰 R$ {t.valor_total || 0}</div>
+                      </div>
+                      <div style={{ marginTop: '8px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '11px', background: t.status_pagamento === 'Pago' ? '#059669' : '#b91c1c', color: '#fff', padding: '2px 6px', borderRadius: '4px' }}>
+                          {t.status_pagamento || 'Pendente'}
+                        </span>
+                        {t.sabor && (
+                          <span style={{ fontSize: '11px', background: '#374151', color: '#e5e7eb', padding: '2px 6px', borderRadius: '4px' }}>
+                            {t.sabor}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* RENDERIZAÇÃO 2: MODO LISTA / TABELA */}
+      {viewType === 'lista' && (
+        <div style={{ background: '#18181c', borderRadius: '8px', border: '1px solid #2d2d35', overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid #2d2d35', background: '#1e1e24', color: '#9ca3af' }}>
+                <th style={{ padding: '12px' }}>CLIENTE</th>
+                <th style={{ padding: '12px' }}>SABOR</th>
+                <th style={{ padding: '12px' }}>QTD</th>
+                <th style={{ padding: '12px' }}>VALOR TOTAL</th>
+                <th style={{ padding: '12px' }}>STATUS PEDIDO</th>
+                <th style={{ padding: '12px' }}>PAGAMENTO</th>
+                <th style={{ padding: '12px' }}>VENDEDOR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredAllTasks.map((t) => (
+                <tr 
+                  key={t.id} 
+                  onClick={() => setModalState({ task: t, columnId: t.column_id })}
+                  style={{ borderBottom: '1px solid #2d2d35', cursor: 'pointer', background: 'transparent' }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = '#222227'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
+                >
+                  <td style={{ padding: '12px', fontWeight: '500' }}>{t.cliente || t.title}</td>
+                  <td style={{ padding: '12px' }}>{t.sabor || '—'}</td>
+                  <td style={{ padding: '12px' }}>{t.quantidade || 1}</td>
+                  <td style={{ padding: '12px', color: '#ec4899', fontWeight: 'bold' }}>R$ {t.valor_total || 0}</td>
+                  <td style={{ padding: '12px' }}>
+                    <span style={{ textTransform: 'uppercase', fontSize: '11px', fontWeight: 'bold', color: '#38bdf8' }}>
+                      {columns.find(c => c.id === t.column_id)?.name || 'Pendente'}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px' }}>
+                    <span style={{ fontSize: '11px', background: t.status_pagamento === 'Pago' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)', color: t.status_pagamento === 'Pago' ? '#10b981' : '#ef4444', padding: '4px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
+                      {t.status_pagamento || 'Pendente'}
+                    </span>
+                  </td>
+                  <td style={{ padding: '12px', color: '#9ca3af' }}>{t.vendedor || '—'}</td>
+                </tr>
+              ))}
+              {filteredAllTasks.length === 0 && (
+                <tr>
+                  <td colSpan="7" style={{ padding: '24px', textAlign: 'center', color: '#9ca3af' }}>Nenhum pedido encontrado com os filtros selecionados.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* COMPONENTE DO MODAL (ABRE PARA CRIAR OU EDITAR) */}
+      {modalState && (
+        <TaskModal
+          task={modalState.task}
+          columnId={modalState.columnId}
+          users={users}
+          onClose={() => setModalState(null)}
+          onSave={(payload) => {
+            if (modalState.task) {
+              updateTask(modalState.task.id, payload);
+            } else {
+              createTask(payload);
+            }
+          }}
+          onDelete={deleteTask}
+        />
+      )}
+    </div>
+  );
+}
