@@ -9,6 +9,7 @@ const db = require('./db');
 const authRoutes = require('./routes/auth');
 const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
+const productsRouter = require('./routes/products');
 
 const app = express();
 const server = http.createServer(app);
@@ -33,10 +34,13 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(sessionMiddleware);
+const path = require('path');
+app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
+app.use('/api/board/products', productsRouter);
 
 // Compartilha a sessão do Express com o Socket.io
 io.engine.use(sessionMiddleware);
