@@ -1,6 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { useState } from 'react'; // Importamos o useState
+import { AuthProvider, useContext, useAuth } from './context/AuthContext.jsx';
 import Sidebar from './components/Sidebar.jsx';
+import ProductsModal from './components/ProductsModal.jsx'; // Importamos o novo Modal
 import Login from './pages/Login.jsx';
 import Board from './pages/Board.jsx';
 import Tasks from './pages/Tasks.jsx';
@@ -9,13 +11,17 @@ import Chat from './pages/Chat.jsx';
 
 function Shell() {
   const { user, loading } = useAuth();
+  // Estado para controlar a exibição do Modal de Produtos
+  const [showProductsModal, setShowProductsModal] = useState(false);
 
   if (loading) return null;
   if (!user) return <Login />;
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      {/* Passamos a prop onProductsClick para a Sidebar */}
+      <Sidebar onProductsClick={() => setShowProductsModal(true)} />
+      
       <main className="main">
         <Routes>
           <Route path="/" element={<Board />} />
@@ -25,6 +31,11 @@ function Shell() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
+
+      {/* Renderizamos o modal se showProductsModal for true */}
+      {showProductsModal && (
+        <ProductsModal onClose={() => setShowProductsModal(false)} />
+      )}
     </div>
   );
 }
