@@ -124,6 +124,20 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 `);
 
+// ==========================================
+// NOVA TABELA DE PRODUTOS/SABORES (RED'ELICIAS)
+// ==========================================
+db.exec(`
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  price REAL NOT NULL DEFAULT 0.0,
+  cascas INTEGER DEFAULT 1,
+  image_url TEXT
+);
+`);
+
 // Executa o Seed Inicial criando automaticamente as suas colunas de produção reais
 nativeDb.serialize(() => {
   nativeDb.get('SELECT COUNT(*) as c FROM boards', (err, row) => {
