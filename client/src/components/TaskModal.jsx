@@ -1,192 +1,140 @@
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
 
-export default function TaskModal({ task, columnId, users = [], onClose, onSave, onDelete }) {
-  // Estados padrão mantidos para compatibilidade com o Kanban
-  const [title, setTitle] = useState(task?.title || '');
-  const [description, setDescription] = useState(task?.description || '');
-  const [priority, setPriority] = useState(task?.priority || 'normal');
-  const [dueDate, setDueDate] = useState(task?.due_date || '');
-  const [assigneeId, setAssigneeId] = useState(task?.assignee_id || '');
+export default function TaskModal({ task, columnId, users, onClose, onSave }) {
+  // Estados para o Pedido
+  const [title, setTitle] = useState(task ? task.title : '');
+  const [description, setDescription] = useState(task ? task.description : '');
+  const [assignedTo, setAssignedTo] = useState(task ? task.assigned_to : '');
+  const [valorTotal, setValorTotal] = useState(task ? task.valor_total : '');
+  
+  // Estados para os Produtos Cadastrados
+  const [products, setProducts] = useState([]);
+  const [selectedProduct, setSelectedProduct] = useState('');
+  const [selectedCasca, setSelectedCasca] = useState(1);
 
-  // Estados customizados para as encomendas de doces
-  const [cliente, setCliente] = useState(task?.cliente || '');
-  const [sabor, setSabor] = useState(task?.sabor || 'Kinder Bueno');
-  const [tamanho, setTamanho] = useState(task?.tamanho || 'M');
-  const [tipoCasca, setTipoCasca] = useState(task?.tipo_casca || 'Preto');
-  const [qtdCasca, setQtdCasca] = useState(task?.qtd_casca || 1);
-  const [quantidade, setQuantidade] = useState(task?.quantidade || 1);
-  const [valorUnitario, setValorUnitario] = useState(task?.valor_unitario || 0);
-  const [valorTotal, setValorTotal] = useState(task?.valor_total || 0);
-  const [statusPagamento, setStatusPagamento] = useState(task?.status_pagamento || 'Pendente');
-  const [formaPagamento, setFormaPagamento] = useState(task?.forma_pagamento || 'Pix');
-  const [vendedor, setVendedor] = useState(task?.vendedor || '');
-
-  // Atualiza o valor total dinamicamente
+  // 1. Carregar a lista de produtos salvos no banco de dados ao abrir o modal
   useEffect(() => {
-    const totalCalculado = (Number(quantidade) || 0) * (Number(valorUnitario) || 0);
-    setValorTotal(totalCalculado);
-  }, [quantidade, valorUnitario]);
+    const fetchProducts = async () => {
+      try {
+        const res = await fetch('/api/board/products', { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          setProducts(data || []);
+        }
+      } catch (err) {
+        console.error('Erro ao buscar produtos para o modal:', err);
+      }
+    };
+    fetchProducts();
+  }, []);
 
-  // Atalho para fechar com a tecla Escape
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key === 'Escape') onClose();
+  // 2. Quando o usuário escolhe um sabor, atualiza automaticamente o Nome, Preço e Casca do Pedido
+  const handleProductChange = (productId) => {
+    setSelectedProduct(productId);
+    const prod = products.find(p => p.id === Number(productId));
+    if (prod) {
+      setTitle(prod.name);
+      setValorTotal(prod.price);
+      setSelectedCasca(prod.cascas);
     }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  };
 
-  function handleSubmit(e) {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     
-    const finalTitle = cliente ? `Pedido: ${cliente}` : (title || 'Novo Pedido');
+    // Une o sabor escolhido com observações extras na descrição do pedido
+    const completeDescription = selectedProduct 
+      ? `Sabor selecionado: ${title} (${selectedCasca} Casca(s)).\n\nObservações: ${description}`
+      : description;
 
-    onSave({
-      title: finalTitle.trim(),
-      description: description || '',
-      priority,
-      due_date: dueDate || null,
-      assignee_id: assigneeId || null,
+    const bodyData = {
+      title,
+      description: completeDescription,
       column_id: columnId,
-      
-      // Enviando campos higienizados (CORRIGIDO: Removido a variável 'total' inexistente)
-      cliente: cliente.trim(),
-      sabor,
-      tamanho,
-      tipo_casca: tipoCasca,
-      qtd_casca: Number(qtdCasca) || 1,
-      quantidade: Number(quantidade) || 1,
-      valor_unitario: Number(valorUnitario) || 0,
-      valor_total: Number(valorTotal) || 0,
-      status_pagamento: statusPagamento,
-      forma_pagamento: formaPagamento,
-      vendedor: vendedor.trim()
-    });
-  }
+      assigned_to: assignedTo ? Number(assignedTo) : null,
+      valor_total: Number(valorTotal) || 0
+    };
+
+    const url = task ? `/api/board/tasks/${task.id}` : '/api/board/tasks';
+    const method = task ? 'PUT' : 'POST';
+
+    try {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyData),
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        onSave();
+      } else {
+        alert('Erro ao salvar o pedido');
+      }
+    } catch (err) {
+      console.error('Erro ao submeter pedido:', err);
+    }
+  };
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal" onMouseDown={(e) => e.stopPropagation()} style={{ maxWidth: '600px', width: '100%', color: '#fff' }}>
+    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1200 }}>
+      <div style={{ background: '#1e1e24', width: '500px', padding: '25px', borderRadius: '12px', border: '1px solid #2d2d35', color: '#fff' }}>
         
-        <div className="modal-title-row">
-          <h2>{task ? 'Detalhes do Pedido' : 'Novo Pedido'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose}>✕</button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <h2 style={{ margin: 0, fontSize: '18px' }}>{task ? '📝 Detalhes do Pedido' : '🛍️ Novo Pedido'}</h2>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', fontSize: '18px', cursor: 'pointer' }}>✕</button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
           
-          {/* Cliente e Vendedor */}
-          <div className="field-row">
-            <div className="field">
-              <label>Nome do Cliente</label>
-              <input value={cliente} onChange={(e) => setCliente(e.target.value)} placeholder="Ex: Maria Silva" required />
-            </div>
-            <div className="field">
-              <label>Vendedor</label>
-              <input value={vendedor} onChange={(e) => setVendedor(e.target.value)} placeholder="Quem vendeu?" />
-            </div>
-          </div>
-
-          {/* Sabor, Tamanho e Casca */}
-          <div className="field-row" style={{ flexWrap: 'wrap' }}>
-            <div className="field">
-              <label>Sabor</label>
-              <select value={sabor} onChange={(e) => setSabor(e.target.value)}>
-                <option value="Kinder Bueno">Kinder Bueno</option>
-                <option value="Oreo com Nutella">Oreo com Nutella</option>
-                <option value="Ninho com Morango">Ninho com Morango</option>
-                <option value="Brigadeiro Tradicional">Brigadeiro Tradicional</option>
-                <option value="Pistache">Pistache</option>
-                <option value="Outro">Outro Sabor</option>
+          {/* Apenas para NOVOS pedidos: Mostra o seletor automático de sabores cadastrados */}
+          {!task && (
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>SELECIONE O PRODUTO / SABOR</label>
+              <select 
+                value={selectedProduct} 
+                onChange={(e) => handleProductChange(e.target.value)}
+                style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }}
+              >
+                <option value="">-- Escolha um sabor ou digite manualmente abaixo --</option>
+                {products.map(p => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} (R$ {Number(p.price).toFixed(2)} - {p.cascas} {p.cascas === 1 ? 'Casca' : 'Cascas'})
+                  </option>
+                ))}
               </select>
             </div>
+          )}
 
-            <div className="field">
-              <label>Tamanho</label>
-              <input value={tamanho} onChange={(e) => setTamanho(e.target.value)} placeholder="P, M, G" />
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>NOME DO PEDIDO / CLIENTE</label>
+            <input required type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex: Kinder Bueno - Cliente Maria" style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
+          </div>
+
+          <div style={{ display: 'flex', gap: '15px' }}>
+            <div style={{ flex: 1 }}>
+              <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>VALOR TOTAL (R$)</label>
+              <input required type="number" step="0.01" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
             </div>
-
-            <div className="field">
-              <label>Tipo de Casca</label>
-              <select value={tipoCasca} onChange={(e) => setTipoCasca(e.target.value)}>
-                <option value="Preto">Chocolate Preto</option>
-                <option value="Branco">Chocolate Branco</option>
-                <option value="Crocante">Crocante</option>
+            <div style={{ flex: 1 }}>
+              <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>ATRIBUIR A</label>
+              <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }}>
+                <option value="">Ninguém</option>
+                {users.map(u => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
               </select>
             </div>
-
-            <div className="field" style={{ maxWidth: '80px' }}>
-              <label>Qtd Casca</label>
-              <input type="number" min="1" value={qtdCasca} onChange={(e) => setQtdCasca(e.target.value)} />
-            </div>
           </div>
 
-          {/* Valores */}
-          <div className="field-row" style={{ background: 'rgba(255,255,255,0.05)', padding: '10px', borderRadius: '6px' }}>
-            <div className="field">
-              <label>Quantidade total</label>
-              <input type="number" min="1" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label>Valor Unitário (R$)</label>
-              <input type="number" step="0.01" value={valorUnitario} onChange={(e) => setValorUnitario(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label style={{ color: '#ec4899', fontWeight: 'bold' }}>Valor Total (R$)</label>
-              <input type="number" value={valorTotal} disabled style={{ color: '#ec4899', fontWeight: 'bold' }} />
-            </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>OBSERVAÇÕES DO PEDIDO</label>
+            <textarea rows="4" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex: Sem açúcar, entrega às 14h, etc..." style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px', resize: 'none' }}></textarea>
           </div>
 
-          {/* Pagamento e Entrega */}
-          <div className="field-row">
-            <div className="field">
-              <label>Status Pagamento</label>
-              <select value={statusPagamento} onChange={(e) => setStatusPagamento(e.target.value)}>
-                <option value="Pendente">❌ Pendente</option>
-                <option value="Pago">✅ Pago</option>
-              </select>
-            </div>
-
-            <div className="field">
-              <label>Forma de Pagamento</label>
-              <select value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)}>
-                <option value="Pix">Pix</option>
-                <option value="Dinheiro">Dinheiro</option>
-                <option value="Cartão Crédito">Cartão de Crédito</option>
-                <option value="Cartão Débito">Cartão de Débito</option>
-              </select>
-            </div>
-
-            <div className="field">
-              <label>Data de Entrega</label>
-              <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-            </div>
-          </div>
-
-          {/* Obs */}
-          <div className="field">
-            <label>Especificações / Observações</label>
-            <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex: Detalhes da fita, embalagem..." />
-          </div>
-
-          {/* Ações */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '20px' }}>
-            {task ? (
-              <button type="button" className="btn-ghost btn" onClick={() => onDelete(task.id)} style={{ color: '#ef4444' }}>
-                🗑️ Excluir Pedido
-              </button>
-            ) : <span />}
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button type="button" className="btn-ghost btn" onClick={onClose}>
-                Cancelar
-              </button>
-              <button className="btn" type="submit" style={{ background: '#ec4899', borderColor: '#ec4899' }}>
-                Salvar Pedido
-              </button>
-            </div>
-          </div>
+          <button type="submit" style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px', marginTop: '10px' }}>
+            {task ? 'Atualizar Pedido' : 'Criar Pedido'}
+          </button>
         </form>
       </div>
     </div>
