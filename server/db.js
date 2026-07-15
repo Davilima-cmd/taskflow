@@ -1,164 +1,169 @@
-const sqlite3 = require('sqlite3').verbose();
-const path = require('path');
-const fs = require('fs');
+const { Pool } = require('pg');
 
-const dbPath = path.join(__dirname, 'taskflow.db');
-const nativeDb = new sqlite3.Database(dbPath);
+// O Render vai ler automaticamente a variável DATABASE_URL que configuramos lá.
+const connectionString = process.env.DATABASE_URL;
 
-// Camada de compatibilidade para imitar o better-sqlite3 de forma síncrona/direta
+const pool = new Pool({
+  connectionString,
+  ssl: {
+    rejectUnauthorized: false // Obrigatório para conexões seguras com o Supabase
+  }
+});
+
+// Camada de compatibilidade para imitar o comportamento de execução direta do SQLite no seu servidor antigo
 const db = {
-  pragma: (command) => {
-    nativeDb.serialize(() => {
-      nativeDb.run(`PRAGMA ${command}`);
-    });
+  // Executa queries simples de criação de tabelas
+  exec: async (sql) => {
+    try {
+      await pool.query(sql);
+    } catch (err) {
+      console.error('Erro ao executar query de estrutura:', err);
+    }
   },
-  exec: (sql) => {
-    nativeDb.serialize(() => {
-      const statements = sql.split(';').map(s => s.trim()).filter(Boolean);
-      statements.forEach(stmt => nativeDb.run(stmt));
-    });
+  // Exporta o método query padrão para o restante do seu sistema utilizar
+  query: (text, params) => pool.query(text, params),
+  
+  // Funções compatíveis com callbacks antigos, caso seu backend use em outras partes
+  get: (sql, params, callback) => {
+    if (typeof params === 'function') {
+      callback = params;
+      params = [];
+    }
+    pool.query(sql, params)
+      .then(res => callback(null, res.rows[0]))
+      .catch(err => callback(err, null));
   },
-  prepare: (sql) => {
-    return {
-      get: (...params) => {
-        let result = null;
-        if (sql.includes('SELECT COUNT(*)')) {
-          return { c: 0 };
-        }
-        return result || {};
-      },
-      run: (...params) => {
-        nativeDb.serialize(() => {
-          nativeDb.run(sql, params);
-        });
-        return { lastInsertRowid: 1 };
-      }
-    };
+  run: (sql, params, callback) => {
+    if (typeof params === 'function') {
+      callback = params;
+      params = [];
+    }
+    pool.query(sql, params)
+      .then(res => {
+        if (callback) callback.call({ lastID: res.insertId || 1 }, null);
+      })
+      .catch(err => {
+        if (callback) callback(err);
+      });
   }
 };
 
-// Executa a criação das tabelas
-db.pragma('journal_mode = WAL');
+// Inicialização síncrona das tabelas no formato PostgreSQL
+const initDb = async () => {
+  try {
+    // 1. Tabela de Usuários
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        color VARCHAR(50) DEFAULT '#6366f1',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  email TEXT UNIQUE NOT NULL,
-  password_hash TEXT NOT NULL,
-  color TEXT DEFAULT '#6366f1',
-  created_at TEXT DEFAULT (datetime('now'))
-);
-`);
+    // 2. Tabela de Painéis (Boards)
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS boards (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS boards (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now'))
-);
-`);
+    // 3. Tabela de Colunas do Kanban
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS columns (
+        id SERIAL PRIMARY KEY,
+        board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        name VARCHAR(255) NOT NULL,
+        position INTEGER NOT NULL
+      );
+    `);
 
-db.exec(`
-CREATE TABLE IF NOT EXISTS columns (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  board_id INTEGER NOT NULL,
-  name TEXT NOT NULL,
-  position INTEGER NOT NULL,
-  FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE
-);
-`);
-
-db.exec(`
-CREATE TABLE IF NOT EXISTS tasks (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  board_id INTEGER NOT NULL,
-  column_id INTEGER NOT NULL,
-  title TEXT NOT NULL,
-  description TEXT DEFAULT '',
-  priority TEXT DEFAULT 'normal',
-  due_date TEXT,
-  assignee_id INTEGER,
-  position INTEGER NOT NULL,
-  created_at TEXT DEFAULT (datetime('now')),
-  
-  -- Campos personalizados para Gestão de Pedidos (Estilo ClickUp)
-  cliente TEXT DEFAULT '',
-  sabor TEXT DEFAULT 'Outro',
-  tamanho TEXT DEFAULT '',
-  tipo_casca TEXT DEFAULT 'Preto',
-  qtd_casca INTEGER DEFAULT 1,
-  quantidade INTEGER DEFAULT 1,
-  valor_unitario REAL DEFAULT 0.0,
-  valor_total REAL DEFAULT 0.0,
-  status_pagamento TEXT DEFAULT 'Pendente',
-  forma_pagamento TEXT DEFAULT '',
-  vendedor TEXT DEFAULT '',
-
-  FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE,
-  FOREIGN KEY (column_id) REFERENCES columns(id) ON DELETE CASCADE,
-  FOREIGN KEY (assignee_id) REFERENCES users(id)
-);
-`);
-
-db.exec(`
-CREATE TABLE IF NOT EXISTS docs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  title TEXT NOT NULL,
-  content TEXT DEFAULT '',
-  updated_by INTEGER,
-  created_at TEXT DEFAULT (datetime('now')),
-  updated_at TEXT DEFAULT (datetime('now')),
-  FOREIGN KEY (updated_by) REFERENCES users(id)
-);
-`);
-
-db.exec(`
-CREATE TABLE IF NOT EXISTS messages (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  channel TEXT NOT NULL DEFAULT 'geral',
-  user_id INTEGER NOT NULL,
-  content TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now')),
-  FOREIGN KEY (user_id) REFERENCES users(id)
-);
-`);
-
-// ==========================================
-// NOVA TABELA DE PRODUTOS/SABORES (RED'ELICIAS)
-// ==========================================
-db.exec(`
-CREATE TABLE IF NOT EXISTS products (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  description TEXT DEFAULT '',
-  price REAL NOT NULL DEFAULT 0.0,
-  cascas INTEGER DEFAULT 1,
-  image_url TEXT
-);
-`);
-
-// Executa o Seed Inicial criando automaticamente as suas colunas de produção reais
-nativeDb.serialize(() => {
-  nativeDb.get('SELECT COUNT(*) as c FROM boards', (err, row) => {
-    if (!err && (!row || row.c === 0)) {
-      nativeDb.run('INSERT INTO boards (name) VALUES (?)', ['RED\'ELICIAS 2027'], function() {
-        const boardId = this.lastID || 1;
-        const insertCol = nativeDb.prepare('INSERT INTO columns (board_id, name, position) VALUES (?, ?, ?)');
+    // 4. Tabela de Tarefas/Pedidos (Estilo ClickUp)
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS tasks (
+        id SERIAL PRIMARY KEY,
+        board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+        column_id INTEGER NOT NULL REFERENCES columns(id) ON DELETE CASCADE,
+        title VARCHAR(255) NOT NULL,
+        description TEXT DEFAULT '',
+        priority VARCHAR(50) DEFAULT 'normal',
+        due_date VARCHAR(100),
+        assignee_id INTEGER REFERENCES users(id),
+        position INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         
-        // Suas colunas personalizadas do ClickUp
-        insertCol.run(boardId, 'PENDENTE', 0);
-        insertCol.run(boardId, 'EM PRODUÇÃO', 1);
-        insertCol.run(boardId, 'FINALIZADO', 2);
-        insertCol.run(boardId, 'EMBALANDO', 3);
-        insertCol.run(boardId, 'SEPARADO', 4);
-        insertCol.run(boardId, 'ENTREGA', 5);
-        insertCol.run(boardId, 'CONCLUÍDO', 6);
-        
-        insertCol.finalize();
-      });
+        cliente VARCHAR(255) DEFAULT '',
+        sabor VARCHAR(255) DEFAULT 'Outro',
+        tamanho VARCHAR(100) DEFAULT '',
+        tipo_casca VARCHAR(100) DEFAULT 'Preto',
+        qtd_casca INTEGER DEFAULT 1,
+        quantidade INTEGER DEFAULT 1,
+        valor_unitario DECIMAL(10, 2) DEFAULT 0.0,
+        valor_total DECIMAL(10, 2) DEFAULT 0.0,
+        status_pagamento VARCHAR(100) DEFAULT 'Pendente',
+        forma_pagamento VARCHAR(100) DEFAULT '',
+        vendedor VARCHAR(255) DEFAULT ''
+      );
+    `);
+
+    // 5. Tabela de Documentos
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS docs (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        content TEXT DEFAULT '',
+        updated_by INTEGER REFERENCES users(id),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 6. Tabela de Mensagens do Chat
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS messages (
+        id SERIAL PRIMARY KEY,
+        channel VARCHAR(100) NOT NULL DEFAULT 'geral',
+        user_id INTEGER NOT NULL REFERENCES users(id),
+        content TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 7. Tabela de Produtos (RED'ELICIAS)
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS products (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        description TEXT DEFAULT '',
+        price DECIMAL(10, 2) NOT NULL DEFAULT 0.0,
+        cascas INTEGER DEFAULT 1,
+        image_url TEXT
+      );
+    `);
+
+    // Seed Inicial de Colunas se o painel estiver vazio
+    const boardCheck = await pool.query('SELECT COUNT(*) FROM boards');
+    if (parseInt(boardCheck.rows[0].count) === 0) {
+      const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS 2027') RETURNING id");
+      const boardId = boardRes.rows[0].id;
+
+      // Suas colunas personalizadas de produção
+      const cols = ['PENDENTE', 'EM PRODUÇÃO', 'FINALIZADO', 'EMBALANDO', 'SEPARADO', 'ENTREGA', 'CONCLUÍDO'];
+      for (let i = 0; i < cols.length; i++) {
+        await pool.query('INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3)', [boardId, cols[i], i]);
+      }
+      console.log('⚡ Banco de dados Supabase inicializado com colunas padrões!');
     }
-  });
-});
 
-module.exports = nativeDb;
+  } catch (err) {
+    console.error('❌ Erro durante a inicialização do banco Supabase:', err);
+  }
+};
+
+initDb();
+
+module.exports = db;
