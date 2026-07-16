@@ -26,6 +26,27 @@ const db = {
   }
 };
 
+// Aplica migrações/correções automáticas para bancos que já existem
+const applyMigrations = async () => {
+  try {
+    // 1. Garante que a tabela 'users' tenha a coluna 'color' se já existir
+    await db.query(`
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';
+    `);
+    
+    // 2. Garante que a tabela 'tasks' tenha a coluna 'priority' se já existir
+    await db.query(`
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';
+    `);
+
+    console.log('✓ Migrações de segurança aplicadas com sucesso.');
+  } catch (err) {
+    // Se as tabelas ainda não existirem, esse bloco falhará silenciosamente 
+    // e o initDb() as criará do zero logo em seguida.
+    console.log('ℹ️ Tabelas ainda não inicializadas. Serão criadas pelo initDb().');
+  }
+};
+
 // Inicialização síncrona das tabelas no formato PostgreSQL nativo
 const initDb = async () => {
   try {
@@ -40,6 +61,9 @@ const initDb = async () => {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // Aplica as migrações logo após garantir que a tabela base exista
+    await applyMigrations();
 
     // 2. Tabela de Painéis (Boards)
     await db.exec(`
@@ -88,7 +112,7 @@ const initDb = async () => {
       );
     `);
 
-    // 4.1 Tabela de Sub-tarefas (Estilo ClickUp)
+    // 4.1 Tabela de Sub-tarefas (Checklist)
     await db.exec(`
       CREATE TABLE IF NOT EXISTS subtasks (
         id SERIAL PRIMARY KEY,
@@ -100,7 +124,7 @@ const initDb = async () => {
       );
     `);
 
-    // 4.2 Tabela de Histórico/Atividades da Tarefa (Estilo ClickUp)
+    // 4.2 Tabela de Histórico/Atividades da Tarefa
     await db.exec(`
       CREATE TABLE IF NOT EXISTS task_activities (
         id SERIAL PRIMARY KEY,
