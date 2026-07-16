@@ -1,34 +1,51 @@
 import { useState, useEffect } from 'react';
 
 export default function TaskModal({ task, columnId, users, onClose, onSave }) {
-  // Estados para o Pedido
+  // Estados para o Pedido Principal
   const [title, setTitle] = useState(task ? task.title : '');
   const [description, setDescription] = useState(task ? task.description : '');
-  const [assignedTo, setAssignedTo] = useState(task ? task.assigned_to : '');
+  const [assigneeId, setAssigneeId] = useState(task ? (task.assignee_id || '') : '');
   const [valorTotal, setValorTotal] = useState(task ? task.valor_total : '');
-  
-  // Estados para os Produtos Cadastrados
+  const [priority, setPriority] = useState(task ? (task.priority || 'normal') : 'normal');
+
+  // Estados para as Subtarefas (Checklists estilo ClickUp)
+  const [subtasks, setSubtasks] = useState(task?.subtasks || []);
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+
+  // Estado para o Feed de Atividades
+  const [activities, setActivities] = useState([]);
+
+  // Estados para os Produtos Cadastrados (Autopreenchimento)
   const [products, setProducts] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState('');
   const [selectedCasca, setSelectedCasca] = useState(1);
 
-  // 1. Carregar a lista de produtos salvos no banco de dados ao abrir o modal
+  // Carrega os dados iniciais do modal (Produtos e Atividades)
   useEffect(() => {
-    const fetchProducts = async () => {
+    const fetchData = async () => {
       try {
-        const res = await fetch('/api/board/products', { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
+        // Carrega produtos cadastrados
+        const resProds = await fetch('/api/board/products', { credentials: 'include' });
+        if (resProds.ok) {
+          const data = await resProds.json();
           setProducts(data || []);
         }
+
+        // Se for edição de tarefa existente, carrega as atividades/histórico
+        if (task?.id) {
+          const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
+          if (resAct.ok) {
+            setActivities(await resAct.json());
+          }
+        }
       } catch (err) {
-        console.error('Erro ao buscar produtos para o modal:', err);
+        console.error('❌ Erro no carregamento de dados do modal:', err);
       }
     };
-    fetchProducts();
-  }, []);
+    fetchData();
+  }, [task]);
 
-  // 2. Quando o usuário escolhe um sabor, atualiza automaticamente o Nome, Preço e Casca do Pedido
+  // Seletor inteligente de sabor do produto
   const handleProductChange = (productId) => {
     setSelectedProduct(productId);
     const prod = products.find(p => p.id === Number(productId));
@@ -39,20 +56,17 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     }
   };
 
+  // Salvar a Tarefa Principal
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    // Une o sabor escolhido com observações extras na descrição do pedido
-    const completeDescription = selectedProduct 
-      ? `Sabor selecionado: ${title} (${selectedCasca} Casca(s)).\n\nObservações: ${description}`
-      : description;
 
     const bodyData = {
       title,
-      description: completeDescription,
+      description,
       column_id: columnId,
-      assigned_to: assignedTo ? Number(assignedTo) : null,
-      valor_total: Number(valorTotal) || 0
+      assignee_id: assigneeId ? Number(assigneeId) : null,
+      valor_total: Number(valorTotal) || 0,
+      priority
     };
 
     const url = task ? `/api/board/tasks/${task.id}` : '/api/board/tasks';
@@ -76,66 +90,217 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     }
   };
 
-  return (
-    <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1200 }}>
-      <div style={{ background: '#1e1e24', width: '500px', padding: '25px', borderRadius: '12px', border: '1px solid #2d2d35', color: '#fff' }}>
+  /* ==========================================================================
+     ⚙️ FUNÇÕES DE SUBTAREFAS (CLICKUP CHECKLIST)
+     ========================================================================== */
+  
+  const handleAddSubtask = async (e) => {
+    e.preventDefault();
+    if (!newSubtaskTitle.trim() || !task?.id) return;
+
+    try {
+      const res = await fetch(`/api/board/tasks/${task.id}/subtasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: newSubtaskTitle }),
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        const newSub = await res.json();
+        setSubtasks([...subtasks, newSub]);
+        setNewSubtaskTitle('');
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{ margin: 0, fontSize: '18px' }}>{task ? '📝 Detalhes do Pedido' : '🛍️ Novo Pedido'}</h2>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', fontSize: '18px', cursor: 'pointer' }}>✕</button>
+        // Atualiza atividades localmente para feedback instantâneo
+        const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
+        if (resAct.ok) setActivities(await resAct.json());
+      }
+    } catch (err) {
+      console.error('Erro ao adicionar subtarefa:', err);
+    }
+  };
+
+  const handleToggleSubtask = async (subtaskId, isCompleted) => {
+    try {
+      const res = await fetch(`/api/board/subtasks/${subtaskId}/toggle`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_completed: !isCompleted }),
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        setSubtasks(subtasks.map(st => st.id === subtaskId ? { ...st, is_completed: !isCompleted } : st));
+        
+        const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
+        if (resAct.ok) setActivities(await resAct.json());
+      }
+    } catch (err) {
+      console.error('Erro ao alternar subtarefa:', err);
+    }
+  };
+
+  const handleDeleteSubtask = async (subtaskId) => {
+    try {
+      const res = await fetch(`/api/board/subtasks/${subtaskId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        setSubtasks(subtasks.filter(st => st.id !== subtaskId));
+        
+        const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
+        if (resAct.ok) setActivities(await resAct.json());
+      }
+    } catch (err) {
+      console.error('Erro ao deletar subtarefa:', err);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal" style={{ width: task ? '850px' : '500px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        
+        {/* Cabeçalho */}
+        <div className="modal-title-row">
+          <h2>{task ? '📝 Detalhes do Pedido' : '🛍️ Novo Pedido'}</h2>
+          <button onClick={onClose} className="icon-btn">✕</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+        {/* Layout do Modal */}
+        <div style={{ display: 'flex', gap: '24px', overflow: 'hidden' }}>
           
-          {/* Apenas para NOVOS pedidos: Mostra o seletor automático de sabores cadastrados */}
-          {!task && (
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>SELECIONE O PRODUTO / SABOR</label>
-              <select 
-                value={selectedProduct} 
-                onChange={(e) => handleProductChange(e.target.value)}
-                style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }}
-              >
-                <option value="">-- Escolha um sabor ou digite manualmente abaixo --</option>
-                {products.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} (R$ {Number(p.price).toFixed(2)} - {p.cascas} {p.cascas === 1 ? 'Casca' : 'Cascas'})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {/* Formulário Principal (Esquerda) */}
+          <form onSubmit={handleSubmit} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            
+            {!task && (
+              <div className="field">
+                <label>Selecionar Produto Base</label>
+                <select value={selectedProduct} onChange={(e) => handleProductChange(e.target.value)}>
+                  <option value="">-- Escolha um produto ou digite manualmente abaixo --</option>
+                  {products.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (R$ {Number(p.price).toFixed(2)} - {p.cascas} {p.cascas === 1 ? 'Casca' : 'Cascas'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>NOME DO PEDIDO / CLIENTE</label>
-            <input required type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex: Kinder Bueno - Cliente Maria" style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
-          </div>
-
-          <div style={{ display: 'flex', gap: '15px' }}>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>VALOR TOTAL (R$)</label>
-              <input required type="number" step="0.01" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
+            <div className="field">
+              <label>Título do Pedido ou Cliente</label>
+              <input required type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex: Kinder Bueno - Cliente Maria" />
             </div>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>ATRIBUIR A</label>
-              <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }}>
-                <option value="">Ninguém</option>
+
+            <div className="field-row">
+              <div className="field">
+                <label>Valor Total (R$)</label>
+                <input required type="number" step="0.01" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} />
+              </div>
+              <div className="field">
+                <label>Prioridade</label>
+                <select value={priority} onChange={(e) => setPriority(e.target.value)}>
+                  <option value="low">Baixa</option>
+                  <option value="normal">Normal</option>
+                  <option value="high">Alta</option>
+                  <option value="urgent">Urgente</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="field">
+              <label>Atribuir a</label>
+              <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+                <option value="">Sem atribuição</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>{u.name}</option>
                 ))}
               </select>
             </div>
-          </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', color: '#9ca3af', marginBottom: '5px' }}>OBSERVAÇÕES DO PEDIDO</label>
-            <textarea rows="4" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex: Sem açúcar, entrega às 14h, etc..." style={{ width: '100%', padding: '10px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px', resize: 'none' }}></textarea>
-          </div>
+            <div className="field">
+              <label>Descrição e Observações</label>
+              <textarea rows="4" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Detalhes, adicionais, observações de entrega..." style={{ resize: 'none' }}></textarea>
+            </div>
 
-          <button type="submit" style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '14px', marginTop: '10px' }}>
-            {task ? 'Atualizar Pedido' : 'Criar Pedido'}
-          </button>
-        </form>
+            <button type="submit" className="btn" style={{ width: '100%', padding: '12px', marginTop: '4px' }}>
+              {task ? 'Salvar Alterações' : 'Criar Pedido'}
+            </button>
+          </form>
+
+          {/* Painel ClickUp de Subtarefas e Atividades (Direita - Apenas modo Edição) */}
+          {task && (
+            <div style={{ width: '340px', borderLeft: '1px solid var(--line)', paddingLeft: '24px', display: 'flex', flexDirection: 'column', gap: '20px', maxHeight: '550px', overflowY: 'auto' }}>
+              
+              {/* Seção Checklist/Subtarefas */}
+              <div>
+                <h4 style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: '700', color: 'var(--ink-soft)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Checklist de Produção
+                </h4>
+                
+                {/* Lista de Subtarefas */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '12px' }}>
+                  {subtasks.map(st => (
+                    <div key={st.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid var(--line)' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', flex: 1, textDecoration: st.is_completed ? 'line-through' : 'none', color: st.is_completed ? 'var(--ink-soft)' : 'var(--ink)' }}>
+                        <input 
+                          type="checkbox" 
+                          checked={st.is_completed} 
+                          onChange={() => handleToggleSubtask(st.id, st.is_completed)} 
+                          style={{ width: 'auto', cursor: 'pointer' }}
+                        />
+                        {st.title}
+                      </label>
+                      <button onClick={() => handleDeleteSubtask(st.id)} style={{ background: 'none', border: 'none', color: 'var(--danger)', fontSize: '12px', opacity: 0.7 }} title="Remover item">✕</button>
+                    </div>
+                  ))}
+                  {subtasks.length === 0 && (
+                    <p style={{ fontSize: '12.5px', color: 'var(--ink-soft)', margin: '4px 0 10px' }}>Nenhum item de checklist criado.</p>
+                  )}
+                </div>
+
+                {/* Adicionar Subtarefa */}
+                <form onSubmit={handleAddSubtask} style={{ display: 'flex', gap: '6px' }}>
+                  <input 
+                    type="text" 
+                    placeholder="Novo checklist (ex: Separar embalagem)" 
+                    value={newSubtaskTitle} 
+                    onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                    style={{ flex: 1, padding: '6px 10px', fontSize: '12.5px', borderRadius: '6px', border: '1px solid var(--line)' }}
+                  />
+                  <button type="submit" className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: '12.5px' }}>+</button>
+                </form>
+              </div>
+
+              {/* Seção Histórico de Atividades */}
+              <div>
+                <h4 style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: '700', color: 'var(--ink-soft)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Histórico de Atividades
+                </h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '180px', overflowY: 'auto', paddingRight: '4px' }}>
+                  {activities.map(act => (
+                    <div key={act.id} style={{ fontSize: '12px', lineHeight: '1.4', paddingBottom: '8px', borderBottom: '1px dashed var(--line)' }}>
+                      <span style={{ fontWeight: '600', color: act.user_color || 'var(--accent)' }}>
+                        {act.user_name || 'Sistema'}
+                      </span>{' '}
+                      <span style={{ color: 'var(--ink)' }}>{act.action_text}</span>
+                      <div style={{ fontSize: '10px', color: 'var(--ink-soft)', marginTop: '2px' }}>
+                        {new Date(act.created_at).toLocaleString('pt-BR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
+                      </div>
+                    </div>
+                  ))}
+                  {activities.length === 0 && (
+                    <p style={{ fontSize: '12px', color: 'var(--ink-soft)', margin: 0 }}>Nenhuma atividade registrada.</p>
+                  )}
+                </div>
+              </div>
+
+            </div>
+          )}
+
+        </div>
+
       </div>
     </div>
   );
