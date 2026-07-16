@@ -51,55 +51,63 @@ io.on('connection', (socket) => {
     socket.join(channel);
   });
 
-  socket.on('chat:message', ({ channel, content }) => {
+  // Corrigido para async/await e sintaxe do Postgres ($1, $2...)
+  socket.on('chat:message', async ({ channel, content }) => {
     const user = session.user;
     if (!user || !content || !content.trim()) return;
 
     const targetChannel = channel || 'geral';
     const textContent = content.trim();
 
-    // Inserção assíncrona da mensagem no banco
-    db.run(
-      'INSERT INTO messages (channel, user_id, content) VALUES (?, ?, ?)',
-      [targetChannel, user.id, textContent],
-      function (err) {
-        if (err) {
-          console.error('Erro ao salvar mensagem no chat:', err);
-          return;
-        }
+    try {
+      // Inserção no Postgres usando RETURNING id
+      const insertQuery = `
+        INSERT INTO messages (channel, user_id, content) 
+        VALUES ($1, $2, $3) 
+        RETURNING id
+      `;
+      const res = await db.query(insertQuery, [targetChannel, user.id, textContent]);
+      const insertedId = res.rows[0].id;
 
-        const message = {
-          id: this.lastID,
-          channel: targetChannel,
-          content: textContent,
-          user_id: user.id,
-          user_name: user.name,
-          user_color: user.color,
-          created_at: new Date().toISOString(),
-        };
+      const message = {
+        id: insertedId,
+        channel: targetChannel,
+        content: textContent,
+        user_id: user.id,
+        user_name: user.name,
+        user_color: user.color,
+        created_at: new Date().toISOString(),
+      };
 
-        io.to(targetChannel).emit('chat:message', message);
-      }
-    );
+      io.to(targetChannel).emit('chat:message', message);
+    } catch (err) {
+      console.error('❌ Erro ao salvar mensagem no chat:', err);
+    }
   });
 });
 
-// Busca do histórico de forma assíncrona
-app.get('/api/chat/:channel/history', (req, res) => {
+// Busca do histórico corrigida com async/await e sintaxe do Postgres ($1)
+app.get('/api/chat/:channel/history', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Não autenticado.' });
 
-  db.all(
-    `SELECT messages.*, users.name as user_name, users.color as user_color
-     FROM messages JOIN users ON messages.user_id = users.id
-     WHERE channel = ? ORDER BY messages.id ASC LIMIT 200`,
-    [req.params.channel],
-    (err, rows) => {
-      if (err) return res.status(500).json({ error: 'Erro ao buscar histórico de mensagens.' });
-      res.json(rows || []);
-    }
-  );
+  try {
+    const historyQuery = `
+      SELECT messages.*, users.name as user_name, users.color as user_color
+      FROM messages 
+      JOIN users ON messages.user_id = users.id
+      WHERE channel = $1 
+      ORDER BY messages.id ASC 
+      LIMIT 200
+    `;
+    
+    const result = await db.query(historyQuery, [req.params.channel]);
+    return res.json(result.rows || []);
+  } catch (err) {
+    console.error('❌ Erro ao buscar histórico de mensagens:', err);
+    return res.status(500).json({ error: 'Erro ao buscar histórico de mensagens.' });
+  }
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`TaskFlow server rodando na rede local!`);
+  console.log(`TaskFlow server rodando com sucesso!`);
 });
