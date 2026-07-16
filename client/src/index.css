@@ -1,28 +1,33 @@
 :root {
-  --bg: #f6f5f2;
-  --surface: #ffffff;
-  --ink: #1e1b16;
-  --ink-soft: #6b6558;
-  --line: #e6e2d8;
-  --accent: #b5471b;
-  --accent-soft: #f2ddd0;
-  --accent-ink: #ffffff;
-  --sidebar: #1c1a17;
-  --sidebar-ink: #ece8df;
-  --sidebar-line: #322e28;
-  --success: #3a7d5c;
-  --danger: #b3261e;
-  --radius: 10px;
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Paleta de Cores do ClickUp (SaaS Premium) */
+  --bg: #f7f8fa;                  /* Cinza extremamente claro para o fundo das páginas */
+  --surface: #ffffff;             /* Branco puro para os cards, tabelas e modais */
+  --ink: #1f2937;                 /* Cinza escuro quase preto para textos principais */
+  --ink-soft: #64748b;            /* Cinza azulado para textos secundários e metadados */
+  --line: #e2e8f0;                /* Linhas de divisão e bordas extremamente sutis */
+  
+  /* Cores de Destaque */
+  --accent: #7c3aed;              /* Roxo clássico de foco e botões principais */
+  --accent-soft: #f5f3ff;         /* Roxo muito claro para estados hover e marcações */
+  --accent-ink: #ffffff;          
+  
+  /* Sidebar Lateral (ClickUp usa fundo escuro fosco elegante ou claro. Adotamos o dark premium) */
+  --sidebar: #1e1f26;             
+  --sidebar-ink: #cbd5e1;         
+  --sidebar-line: #2d3139;        
+  
+  /* Status Semânticos */
+  --success: #10b981;             /* Verde esmeralda para tarefas concluídas */
+  --danger: #ef4444;              /* Vermelho vibrante para atrasados e urgente */
+  --warning: #f59e0b;             /* Amarelo/Laranja para prioridades altas */
+  
+  --radius: 8px;                  /* Cantos levemente arredondados profissionais */
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-@font-face {
-  font-family: 'Fraunces';
-  src: local('Georgia');
+* { 
+  box-sizing: border-box; 
 }
-
-* { box-sizing: border-box; }
 
 html, body, #root {
   height: 100%;
@@ -48,6 +53,7 @@ input, textarea, select {
 
 ::selection {
   background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .app-shell {
@@ -56,92 +62,100 @@ input, textarea, select {
   overflow: hidden;
 }
 
-/* Sidebar */
+/* ==========================================================================
+   Sidebar (Estilo ClickUp de Alta Densidade)
+   ========================================================================== */
 .sidebar {
-  width: 232px;
+  width: 240px;
   flex-shrink: 0;
   background: var(--sidebar);
   color: var(--sidebar-ink);
   display: flex;
   flex-direction: column;
-  padding: 20px 14px;
+  padding: 16px 12px;
+  border-right: 1px solid var(--sidebar-line);
 }
 
 .sidebar-brand {
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  padding: 4px 8px 22px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  padding: 8px 12px 20px;
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
 }
 
 .sidebar-brand span {
   color: var(--accent);
-  font-size: 26px;
+  font-size: 22px;
+  font-weight: 800;
   line-height: 1;
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .sidebar-link {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 12px;
-  border-radius: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
   color: var(--sidebar-ink);
   text-decoration: none;
-  font-size: 14px;
-  opacity: 0.75;
+  font-size: 13.5px;
+  font-weight: 500;
+  opacity: 0.8;
   border: none;
   background: transparent;
   width: 100%;
   text-align: left;
+  transition: all 0.15s ease;
 }
 
 .sidebar-link:hover {
   opacity: 1;
-  background: rgba(255,255,255,0.06);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
 }
 
 .sidebar-link.active {
   opacity: 1;
-  background: rgba(181, 71, 27, 0.22);
-  color: #f3e3d8;
+  background: var(--accent);
+  color: #ffffff;
 }
 
 .sidebar-footer {
   margin-top: auto;
   border-top: 1px solid var(--sidebar-line);
-  padding-top: 12px;
+  padding-top: 14px;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
 .avatar {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
   flex-shrink: 0;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
 }
 
 .sidebar-user-name {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  color: #ffffff;
 }
 
 .sidebar-logout {
@@ -149,204 +163,234 @@ input, textarea, select {
   background: none;
   border: none;
   color: var(--sidebar-ink);
-  opacity: 0.5;
+  opacity: 0.6;
   font-size: 12px;
+  font-weight: 500;
+  padding: 4px;
+  border-radius: 4px;
 }
-.sidebar-logout:hover { opacity: 1; }
+.sidebar-logout:hover { 
+  opacity: 1; 
+  background: rgba(255, 255, 255, 0.05);
+}
 
-/* Main content */
+/* ==========================================================================
+   Main Content & Layout
+   ========================================================================== */
 .main {
   flex: 1;
   overflow-y: auto;
-  padding: 32px 40px;
+  padding: 24px 32px;
+  background: var(--bg);
 }
 
 .page-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
 }
 
 .page-title {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: 0;
+  color: var(--ink);
 }
 
 .page-subtitle {
   color: var(--ink-soft);
-  font-size: 14px;
-  margin-top: 4px;
+  font-size: 13px;
+  margin-top: 2px;
 }
 
+/* Botões do ClickUp */
 .btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 9px 16px;
-  border-radius: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius);
   border: 1px solid transparent;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 600;
   background: var(--accent);
   color: var(--accent-ink);
-  transition: transform 0.08s ease, opacity 0.15s ease;
+  box-shadow: 0 1px 2px rgba(124, 58, 237, 0.05);
+  transition: all 0.12s ease;
 }
-.btn:hover { opacity: 0.9; }
-.btn:active { transform: scale(0.98); }
+.btn:hover { 
+  background: #6d28d9; 
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.15);
+}
+.btn:active { transform: translateY(1px); }
 
 .btn-ghost {
-  background: transparent;
-  color: var(--ink);
+  background: #ffffff;
+  color: var(--ink-soft);
   border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
 }
-.btn-ghost:hover { background: var(--surface); border-color: var(--ink-soft); }
+.btn-ghost:hover { 
+  background: #f8fafc; 
+  color: var(--ink);
+  border-color: #cbd5e1; 
+}
 
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
 }
 
-/* Auth */
+/* ==========================================================================
+   Telas de Autenticação
+   ========================================================================== */
 .auth-screen {
   height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--sidebar);
+  background: #0f172a;
 }
 
 .auth-card {
   width: 380px;
   background: var(--surface);
-  border-radius: 14px;
-  padding: 34px 32px;
-  box-shadow: 0 30px 60px rgba(0,0,0,0.35);
+  border-radius: 12px;
+  padding: 36px 32px;
+  box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2), 0 10px 10px -5px rgba(0,0,0,0.2);
 }
 
 .auth-brand {
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: 24px;
+  font-weight: 800;
   margin-bottom: 4px;
+  letter-spacing: -0.02em;
 }
 .auth-brand span { color: var(--accent); }
 
 .auth-sub {
   color: var(--ink-soft);
-  font-size: 13.5px;
-  margin-bottom: 22px;
+  font-size: 13px;
+  margin-bottom: 24px;
 }
 
 .field {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .field label {
   display: block;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 700;
   color: var(--ink-soft);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.05em;
   margin-bottom: 6px;
 }
 
 .field input, .field textarea, .field select {
   width: 100%;
-  padding: 9px 12px;
-  border-radius: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
   border: 1px solid var(--line);
-  background: #fdfcfa;
+  background: #ffffff;
+  color: var(--ink);
+  transition: all 0.15s ease;
 }
 
 .field input:focus, .field textarea:focus, .field select:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
 }
 
 .auth-error {
-  background: #fbe9e7;
+  background: #fef2f2;
   color: var(--danger);
-  padding: 9px 12px;
-  border-radius: 8px;
+  border: 1px solid #fee2e2;
+  padding: 10px 12px;
+  border-radius: 6px;
   font-size: 13px;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
-.auth-toggle {
-  margin-top: 16px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--ink-soft);
-}
-.auth-toggle button {
-  background: none;
-  border: none;
-  color: var(--accent);
-  font-weight: 600;
-  padding: 0;
-}
-
-/* Kanban board */
+/* ==========================================================================
+   Kanban Board (ClickUp Style)
+   ========================================================================== */
 .board-columns {
   display: flex;
-  gap: 18px;
+  gap: 16px;
   align-items: flex-start;
   overflow-x: auto;
-  padding-bottom: 20px;
+  padding-bottom: 16px;
+  height: calc(100vh - 120px);
 }
 
 .board-column {
-  width: 290px;
+  width: 300px;
   flex-shrink: 0;
-  background: #efece4;
-  border-radius: 12px;
+  background: #f1f5f9; /* Fundo mais suave e moderno */
+  border-radius: 10px;
   padding: 12px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .board-column.drag-over {
-  outline: 2px dashed var(--accent);
-  outline-offset: -4px;
+  outline: 2px solid var(--accent);
+  background: #eef2ff;
 }
 
 .board-column-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 6px 12px;
+  padding: 2px 4px 10px;
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
+  color: var(--ink);
+  letter-spacing: 0.01em;
 }
 
 .column-count {
-  background: rgba(0,0,0,0.06);
-  border-radius: 20px;
-  padding: 1px 8px;
-  font-size: 12px;
-  font-weight: 500;
+  background: #e2e8f0;
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--ink-soft);
 }
 
+/* Cards do ClickUp */
 .task-card {
   background: var(--surface);
-  border-radius: 10px;
-  padding: 12px 12px 10px;
+  border-radius: 8px;
+  padding: 12px;
   margin-bottom: 8px;
   border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.02);
   cursor: grab;
+  transition: box-shadow 0.15s ease, transform 0.1s ease;
+}
+.task-card:hover {
+  box-shadow: 0 4px 8px rgba(0,0,0,0.04);
+  border-color: #cbd5e1;
 }
 .task-card:active { cursor: grabbing; }
 
 .task-title {
   font-size: 13.5px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--ink);
   line-height: 1.4;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .task-meta {
@@ -354,47 +398,54 @@ input, textarea, select {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  margin-top: 8px;
 }
 
 .priority-pill {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
-  padding: 2px 7px;
-  border-radius: 20px;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 4px;
 }
-.priority-low { background: #e4f0e9; color: var(--success); }
-.priority-normal { background: #eee9df; color: var(--ink-soft); }
-.priority-high { background: #fbe9e7; color: var(--danger); }
+.priority-low { background: #ecfdf5; color: #059669; }
+.priority-normal { background: #f1f5f9; color: var(--ink-soft); }
+.priority-high { background: #fffbeb; color: #d97706; }
+.priority-urgent { background: #fef2f2; color: var(--danger); } /* Novo nível extra */
 
 .due-date {
   font-size: 11px;
+  font-weight: 500;
   color: var(--ink-soft);
 }
 
 .add-task-btn {
   width: 100%;
   background: transparent;
-  border: 1px dashed #c9c3b4;
-  border-radius: 8px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
   padding: 8px;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--ink-soft);
-  margin-top: 4px;
+  margin-top: 2px;
+  transition: all 0.12s ease;
 }
-.add-task-btn:hover { background: rgba(0,0,0,0.03); }
-
-.add-column {
-  width: 250px;
-  flex-shrink: 0;
+.add-task-btn:hover { 
+  background: #ffffff; 
+  color: var(--ink); 
+  border-color: var(--ink-soft);
 }
 
-/* Modal */
+/* ==========================================================================
+   Modais (Slick SaaS Detail Panel)
+   ========================================================================== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(20,17,12,0.45);
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -402,121 +453,37 @@ input, textarea, select {
 }
 
 .modal {
-  width: 480px;
-  max-width: 92vw;
+  width: 520px;
+  max-width: 95vw;
   background: var(--surface);
-  border-radius: 14px;
-  padding: 26px;
-  max-height: 88vh;
+  border-radius: 12px;
+  padding: 24px;
+  max-height: 90vh;
   overflow-y: auto;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
 
 .modal-title-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .modal-title-row h2 {
-  font-family: var(--font-display);
-  font-size: 20px;
-  margin: 0;
-}
-
-.icon-btn {
-  background: none;
-  border: none;
   font-size: 18px;
-  color: var(--ink-soft);
-  padding: 4px 8px;
-  border-radius: 6px;
-}
-.icon-btn:hover { background: var(--bg); color: var(--ink); }
-
-.field-row {
-  display: flex;
-  gap: 12px;
-}
-.field-row .field { flex: 1; }
-
-/* Tasks list view */
-.task-list-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-}
-.task-list-row:last-child { border-bottom: none; }
-.task-list-title { flex: 1; }
-.task-list-col { color: var(--ink-soft); font-size: 12px; width: 110px; }
-
-/* Docs */
-.docs-layout {
-  display: flex;
-  gap: 24px;
-  height: calc(100vh - 130px);
+  font-weight: 700;
+  margin: 0;
+  color: var(--ink);
 }
 
-.docs-sidebar {
-  width: 220px;
-  flex-shrink: 0;
-  overflow-y: auto;
-}
-
-.doc-list-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 13.5px;
-  cursor: pointer;
-  color: var(--ink-soft);
-}
-.doc-list-item:hover { background: var(--surface); }
-.doc-list-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-
-.doc-editor {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.doc-title-input {
-  font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 600;
-  border: none;
-  background: transparent;
-  margin-bottom: 12px;
-  padding: 4px 0;
-}
-.doc-title-input:focus { outline: none; }
-
-.doc-content-area {
-  flex: 1;
-  border: none;
-  background: transparent;
-  resize: none;
-  font-size: 15px;
-  line-height: 1.7;
-  padding: 4px 0;
-}
-.doc-content-area:focus { outline: none; }
-
-.save-indicator {
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
-/* Chat */
+/* ==========================================================================
+   Chat (ClickUp Chat View)
+   ========================================================================== */
 .chat-layout {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 130px);
+  height: calc(100vh - 120px);
 }
 
 .chat-messages {
@@ -524,33 +491,36 @@ input, textarea, select {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 6px 4px 16px;
+  gap: 16px;
+  padding: 8px 4px;
 }
 
 .chat-message {
   display: flex;
-  gap: 10px;
-  max-width: 640px;
+  gap: 12px;
+  max-width: 750px;
 }
 
 .chat-bubble-body {
   background: var(--surface);
   border: 1px solid var(--line);
-  padding: 8px 12px;
-  border-radius: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
   font-size: 14px;
   line-height: 1.5;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.01);
 }
 
 .chat-message-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  margin-bottom: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
 }
 
 .chat-message-time {
   font-weight: 400;
+  font-size: 11px;
   color: var(--ink-soft);
   margin-left: 6px;
 }
@@ -559,21 +529,19 @@ input, textarea, select {
   display: flex;
   gap: 10px;
   border-top: 1px solid var(--line);
-  padding-top: 14px;
+  padding-top: 16px;
+  background: var(--bg);
 }
 
 .chat-input-row input {
   flex: 1;
-  padding: 11px 14px;
-  border-radius: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--surface);
 }
-.chat-input-row input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-
-.empty-state {
-  color: var(--ink-soft);
-  font-size: 14px;
-  padding: 40px 0;
-  text-align: center;
+.chat-input-row input:focus { 
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
 }
