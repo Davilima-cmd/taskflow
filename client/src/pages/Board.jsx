@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import TaskModal from '../components/TaskModal';
 
 export default function Board() {
-  const [tasks, setTasks] = useState([]);
+  const [board, setBoard] = useState(null);
   const [columns, setColumns] = useState([]);
   const [users, setUsers] = useState([]);
   
@@ -10,18 +10,24 @@ export default function Board() {
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false); 
   const [selectedColumnId, setSelectedColumnId] = useState(null);
 
-  // Função para carregar os dados iniciais do Quadro
+  // Carrega o quadro unificado (com colunas, tarefas e subtarefas inclusas) e usuários
   const loadBoardData = async () => {
     try {
-      const resTasks = await fetch('/api/board/tasks', { credentials: 'include' });
-      const resCols = await fetch('/api/board/columns', { credentials: 'include' });
+      // Consome a rota principal otimizada
+      const resBoard = await fetch('/api/board', { credentials: 'include' });
       const resUsers = await fetch('/api/users', { credentials: 'include' });
 
-      if (resTasks.ok) setTasks(await resTasks.json());
-      if (resCols.ok) setColumns(await resCols.json());
-      if (resUsers.ok) setUsers(await resUsers.json());
+      if (resBoard.ok) {
+        const data = await resBoard.json();
+        setBoard(data.board);
+        setColumns(data.columns || []);
+      }
+      
+      if (resUsers.ok) {
+        setUsers(await resUsers.json());
+      }
     } catch (err) {
-      console.error('Erro ao buscar dados do quadro:', err);
+      console.error('❌ Erro ao buscar dados do quadro:', err);
     }
   };
 
@@ -30,43 +36,95 @@ export default function Board() {
   }, []);
 
   return (
-    <div className="board-page-container" style={{ padding: '30px', background: '#13131a', color: '#fff', minHeight: '100vh', display: 'flex', flexDirection: 'column', width: '100%' }}>
+    <div className="board-page-container">
       
-      {/* Cabeçalho do Quadro */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-        <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 'bold' }}>RED'ELICIAS 2027</h1>
+      {/* Cabeçalho do Quadro estilo ClickUp */}
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">{board?.name || "Carregando..."}</h1>
+          <p className="page-subtitle">Acompanhamento de pedidos em tempo real</p>
+        </div>
         <button 
-          onClick={() => { setSelectedColumnId(columns[0]?.id); setIsNewOrderOpen(true); }} 
-          style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}
+          className="btn"
+          onClick={() => { 
+            setSelectedColumnId(columns[0]?.id); 
+            setIsNewOrderOpen(true); 
+          }} 
         >
-          + Novo Pedido
+          <span>+</span> Novo Pedido
         </button>
       </div>
 
       {/* Quadro Kanban Renderizado */}
-      <div style={{ display: 'flex', gap: '20px', flex: 1, alignItems: 'flex-start', overflowX: 'auto', paddingTop: '10px' }}>
+      <div className="board-columns">
         {columns.map(col => (
-          <div key={col.id} style={{ background: '#1c1c24', width: '280px', borderRadius: '8px', padding: '15px', minHeight: '500px', border: '1px solid #2d2d35', flexShrink: 0 }}>
-            <h3 style={{ marginTop: 0, marginBottom: '15px', color: '#fff', fontSize: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div key={col.id} className="board-column">
+            <h3 className="board-column-header">
               <span>{col.name}</span>
-              <span style={{ background: '#2d2d35', padding: '2px 8px', borderRadius: '12px', fontSize: '11px' }}>
-                {tasks.filter(t => t.column_id === col.id).length}
+              <span className="column-count">
+                {col.tasks?.length || 0}
               </span>
             </h3>
             
             {/* Cards de Tarefas/Pedidos */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {tasks.filter(t => t.column_id === col.id).map(task => (
-                <div 
-                  key={task.id} 
-                  onClick={() => setActiveTask(task)}
-                  style={{ background: '#22222a', padding: '12px', borderRadius: '6px', border: '1px solid #2d2d35', cursor: 'pointer' }}
-                >
-                  <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{task.title}</div>
-                  <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '5px' }}>💰 R$ {task.valor_total}</div>
-                </div>
-              ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto' }}>
+              {(col.tasks || []).map(task => {
+                // Cálculo de progresso de subtarefas (Estilo ClickUp)
+                const totalSubtasks = task.subtasks?.length || 0;
+                const completedSubtasks = task.subtasks?.filter(st => st.is_completed).length || 0;
+
+                return (
+                  <div 
+                    key={task.id} 
+                    className="task-card"
+                    onClick={() => setActiveTask(task)}
+                  >
+                    <div className="task-title">{task.title}</div>
+                    
+                    {/* Exibe o progresso das subtarefas se houver alguma */}
+                    {totalSubtasks > 0 && (
+                      <div style={{ 
+                        fontSize: '11px', 
+                        color: 'var(--ink-soft)', 
+                        marginBottom: '8px', 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: '6px' 
+                      }}>
+                        <span style={{ 
+                          background: completedSubtasks === totalSubtasks ? 'var(--success)' : '#e2e8f0', 
+                          color: completedSubtasks === totalSubtasks ? '#fff' : 'var(--ink-soft)',
+                          padding: '2px 6px',
+                          borderRadius: '4px',
+                          fontSize: '10px',
+                          fontWeight: '600'
+                        }}>
+                          {completedSubtasks}/{totalSubtasks} Checklists
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="task-meta">
+                      <span className={`priority-pill priority-${task.priority || 'normal'}`}>
+                        {task.priority || 'normal'}
+                      </span>
+                      <span className="due-date">💰 R$ {parseFloat(task.valor_total).toFixed(2)}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+
+            {/* Botão rápido no rodapé da coluna */}
+            <button 
+              className="add-task-btn"
+              onClick={() => { 
+                setSelectedColumnId(col.id); 
+                setIsNewOrderOpen(true); 
+              }}
+            >
+              + Adicionar tarefa
+            </button>
           </div>
         ))}
       </div>
