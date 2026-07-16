@@ -88,6 +88,29 @@ const initDb = async () => {
       );
     `);
 
+    // 4.1 Tabela de Sub-tarefas (Estilo ClickUp)
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS subtasks (
+        id SERIAL PRIMARY KEY,
+        task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        title VARCHAR(255) NOT NULL,
+        is_completed BOOLEAN DEFAULT FALSE,
+        position INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 4.2 Tabela de Histórico/Atividades da Tarefa (Estilo ClickUp)
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS task_activities (
+        id SERIAL PRIMARY KEY,
+        task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        action_text TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
     // 5. Tabela de Documentos
     await db.exec(`
       CREATE TABLE IF NOT EXISTS docs (
