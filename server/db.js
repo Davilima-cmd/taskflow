@@ -1,54 +1,32 @@
 const { Pool } = require('pg');
 
-// O Render vai ler automaticamente a variável DATABASE_URL que configuramos lá.
+// O Render lê automaticamente a variável DATABASE_URL.
 const connectionString = process.env.DATABASE_URL;
 
 const pool = new Pool({
   connectionString,
   ssl: {
-    rejectUnauthorized: false // Obrigatório para conexões seguras com o Supabase
+    rejectUnauthorized: false // Obrigatório para conexões seguras no ambiente do Render/Nuvem
   }
 });
 
-// Camada de compatibilidade para imitar o comportamento de execução direta do SQLite no seu servidor antigo
+// Interface moderna e limpa para o banco de dados baseada em Promises (async/await)
 const db = {
-  // Executa queries simples de criação de tabelas
+  // Método padrão utilizado para executar queries em todo o sistema
+  query: (text, params) => pool.query(text, params),
+  
+  // Executa queries simples de criação de tabelas na inicialização
   exec: async (sql) => {
     try {
       await pool.query(sql);
     } catch (err) {
-      console.error('Erro ao executar query de estrutura:', err);
+      console.error('❌ Erro ao executar query de estrutura:', err);
+      throw err;
     }
-  },
-  // Exporta o método query padrão para o restante do seu sistema utilizar
-  query: (text, params) => pool.query(text, params),
-  
-  // Funções compatíveis com callbacks antigos, caso seu backend use em outras partes
-  get: (sql, params, callback) => {
-    if (typeof params === 'function') {
-      callback = params;
-      params = [];
-    }
-    pool.query(sql, params)
-      .then(res => callback(null, res.rows[0]))
-      .catch(err => callback(err, null));
-  },
-  run: (sql, params, callback) => {
-    if (typeof params === 'function') {
-      callback = params;
-      params = [];
-    }
-    pool.query(sql, params)
-      .then(res => {
-        if (callback) callback.call({ lastID: res.insertId || 1 }, null);
-      })
-      .catch(err => {
-        if (callback) callback(err);
-      });
   }
 };
 
-// Inicialização síncrona das tabelas no formato PostgreSQL
+// Inicialização síncrona das tabelas no formato PostgreSQL nativo
 const initDb = async () => {
   try {
     // 1. Tabela de Usuários
@@ -82,7 +60,7 @@ const initDb = async () => {
       );
     `);
 
-    // 4. Tabela de Tarefas/Pedidos (Estilo ClickUp)
+    // 4. Tabela de Tarefas/Pedidos
     await db.exec(`
       CREATE TABLE IF NOT EXISTS tasks (
         id SERIAL PRIMARY KEY,
@@ -133,7 +111,7 @@ const initDb = async () => {
       );
     `);
 
-    // 7. Tabela de Produtos (RED'ELICIAS)
+    // 7. Tabela de Produtos
     await db.exec(`
       CREATE TABLE IF NOT EXISTS products (
         id SERIAL PRIMARY KEY,
@@ -151,16 +129,15 @@ const initDb = async () => {
       const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS 2027') RETURNING id");
       const boardId = boardRes.rows[0].id;
 
-      // Suas colunas personalizadas de produção
       const cols = ['PENDENTE', 'EM PRODUÇÃO', 'FINALIZADO', 'EMBALANDO', 'SEPARADO', 'ENTREGA', 'CONCLUÍDO'];
       for (let i = 0; i < cols.length; i++) {
         await pool.query('INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3)', [boardId, cols[i], i]);
       }
-      console.log('⚡ Banco de dados Supabase inicializado com colunas padrões!');
+      console.log('⚡ Banco de dados inicializado com colunas padrões com sucesso!');
     }
 
   } catch (err) {
-    console.error('❌ Erro durante a inicialização do banco Supabase:', err);
+    console.error('❌ Erro crítico durante a inicialização do banco de dados:', err);
   }
 };
 
