@@ -59,6 +59,10 @@ const initDb = async () => {
         password_hash VARCHAR(255) NOT NULL,
         color VARCHAR(50) DEFAULT '#6366f1',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        is_admin BOOLEAN DEFAULT FALSE,
+        is_suspended BOOLEAN DEFAULT FALSE,
+        limit_date DATE DEFAULT '2999-12-31',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
