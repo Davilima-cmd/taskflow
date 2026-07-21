@@ -34,7 +34,7 @@ const fileFilter = (req, file, cb) => {
 
 const upload = multer({ storage: storage, fileFilter: fileFilter });
 
-// 1. LISTAR PRODUTOS (GET /api/board/products)
+// 1. LISTAR PRODUTOS (GET /api/board/products ou /api/products)
 router.get('/', async (req, res) => {
   try {
     const result = await db.query('SELECT * FROM products ORDER BY name ASC');
@@ -79,7 +79,60 @@ router.post('/', upload.single('image'), async (req, res) => {
   }
 });
 
-// 3. DELETAR PRODUTO (DELETE /api/board/products/:id)
+// 3. EDITAR / ATUALIZAR PRODUTO (PUT /api/board/products/:id)
+router.put('/:id', upload.single('image'), async (req, res) => {
+  const { id } = req.params;
+  const { name, description, price, cascas } = req.body;
+
+  try {
+    // Busca o produto existente
+    const prodCheck = await db.query('SELECT * FROM products WHERE id = $1', [id]);
+    if (prodCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Produto não encontrado.' });
+    }
+    const currentProd = prodCheck.rows[0];
+
+    let newImageUrl = currentProd.image_url;
+
+    // Se uma nova imagem foi enviada, remove a antiga da pasta local e atualiza
+    if (req.file) {
+      if (currentProd.image_url) {
+        const oldImagePath = path.join(__dirname, '../public', currentProd.image_url);
+        if (fs.existsSync(oldImagePath)) {
+          fs.unlinkSync(oldImagePath);
+        }
+      }
+      newImageUrl = `/uploads/${req.file.filename}`;
+    }
+
+    const updateQuery = `
+      UPDATE products SET
+        name = $1,
+        description = $2,
+        price = $3,
+        cascas = $4,
+        image_url = $5
+      WHERE id = $6
+      RETURNING *
+    `;
+
+    const result = await db.query(updateQuery, [
+      name ?? currentProd.name,
+      description ?? currentProd.description,
+      price ? Number(price) : currentProd.price,
+      cascas ? Number(cascas) : currentProd.cascas,
+      newImageUrl,
+      id
+    ]);
+
+    return res.json(result.rows[0]);
+  } catch (err) {
+    console.error('❌ Erro ao atualizar produto:', err);
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 4. DELETAR PRODUTO (DELETE /api/board/products/:id)
 router.delete('/:id', async (req, res) => {
   const { id } = req.params;
 
