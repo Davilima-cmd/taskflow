@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import * as XLSX from 'xlsx';
 import TaskModal from '../components/TaskModal';
 
 export default function Board() {
@@ -36,6 +37,52 @@ export default function Board() {
   useEffect(() => {
     loadBoardData();
   }, []);
+
+  /* ==========================================
+     📊 LÓGICA DE EXPORTAÇÃO PARA EXCEL
+     ========================================== */
+  const handleExportToExcel = () => {
+    const allOrders = [];
+
+    // Percorre todas as colunas e tarefas extraindo os dados dos pedidos
+    columns.forEach(col => {
+      (col.tasks || []).forEach(task => {
+        allOrders.push({
+          "Código / Título": task.title || '',
+          "Status / Coluna": col.name || '',
+          "Cliente": task.cliente || '',
+          "Sabor": task.sabor || '',
+          "Tamanho": task.tamanho || '',
+          "Tipo de Casca": task.tipo_casca || '',
+          "Qtd. Cascas": task.qtd_casca || 1,
+          "Quantidade": task.quantidade || 1,
+          "Valor Unitário (R$)": task.valor_unitario ? Number(task.valor_unitario).toFixed(2) : '0.00',
+          "Valor Total (R$)": task.valor_total ? Number(task.valor_total).toFixed(2) : '0.00',
+          "Forma de Pagamento": task.forma_pagamento || '',
+          "Status Pagamento": task.status_pagamento || '',
+          "Vendedor": task.vendedor || '',
+          "Data de Entrega": task.due_date ? new Date(task.due_date).toLocaleDateString('pt-BR') : ''
+        });
+      });
+    });
+
+    if (allOrders.length === 0) {
+      alert('Nenhum pedido encontrado para exportar.');
+      return;
+    }
+
+    // Cria a planilha a partir dos dados do JSON
+    const worksheet = XLSX.utils.json_to_sheet(allOrders);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Pedidos");
+
+    // Gera o nome do arquivo com a data de hoje
+    const today = new Date().toISOString().split('T')[0];
+    const fileName = `Relatorio_Pedidos_${today}.xlsx`;
+
+    // Dispara o download da planilha no navegador
+    XLSX.writeFile(workbook, fileName);
+  };
 
   /* ==========================================
      🚀 LÓGICA DE DRAG & DROP (HTML5 NATIVO)
@@ -125,15 +172,34 @@ export default function Board() {
           <h1 className="page-title">{board?.name || "Carregando..."}</h1>
           <p className="page-subtitle">Acompanhamento de pedidos em tempo real</p>
         </div>
-        <button 
-          className="btn"
-          onClick={() => { 
-            setSelectedColumnId(columns[0]?.id); 
-            setIsNewOrderOpen(true); 
-          }} 
-        >
-          <span>+</span> Novo Pedido
-        </button>
+
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          {/* Botão de Exportar para Excel */}
+          <button
+            onClick={handleExportToExcel}
+            className="btn"
+            style={{ 
+              backgroundColor: '#059669', 
+              borderColor: '#059669',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            📊 Exportar para Excel
+          </button>
+
+          {/* Botão de Criar Novo Pedido */}
+          <button 
+            className="btn"
+            onClick={() => { 
+              setSelectedColumnId(columns[0]?.id); 
+              setIsNewOrderOpen(true); 
+            }} 
+          >
+            <span>+</span> Novo Pedido
+          </button>
+        </div>
       </div>
 
       {/* Quadro Kanban Renderizado */}
