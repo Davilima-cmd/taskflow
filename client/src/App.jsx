@@ -9,7 +9,7 @@ import Tasks from './pages/Tasks.jsx';
 import Docs from './pages/Docs.jsx';
 import Chat from './pages/Chat.jsx';
 import Settings from './pages/Settings';
-import Finance from './pages/Finance'; // Se a página Finance existir
+import Finance from './pages/Finance';
 
 function Shell() {
   const { user, loading } = useAuth();
