@@ -6,12 +6,25 @@ const { Server } = require('socket.io');
 const path = require('path');
 
 const db = require('./db');
+
+// Importações de rotas com tratamento de arquivo inexistente
 const authRoutes = require('./routes/auth');
 const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
 const productsRouter = require('./routes/products');
-const usersRoutes = require('./routes/users');
-const financeRoutes = require('./routes/finance');
+
+// Função auxiliar para carregar rotas opcionais com segurança
+const safeRequire = (routePath) => {
+  try {
+    return require(routePath);
+  } catch (err) {
+    console.warn(`⚠️ Rota opcional não encontrada (${routePath}). Ignorando...`);
+    return null;
+  }
+};
+
+const usersRoutes = safeRequire('./routes/users');
+const financeRoutes = safeRequire('./routes/finance');
 
 const app = express();
 const server = http.createServer(app);
@@ -38,12 +51,15 @@ app.use(express.json());
 app.use(sessionMiddleware);
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
+// Uso das rotas obrigatórias
 app.use('/api/auth', authRoutes);
 app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
 app.use('/api/board/products', productsRouter);
-app.use('/api/users', usersRoutes);
-app.use('/api/finance', financeRoutes);
+
+// Uso das rotas opcionais (se os arquivos existirem)
+if (usersRoutes) app.use('/api/users', usersRoutes);
+if (financeRoutes) app.use('/api/finance', financeRoutes);
 
 // Compartilha a sessão do Express com o Socket.io
 io.engine.use(sessionMiddleware);
@@ -55,7 +71,6 @@ io.on('connection', (socket) => {
     socket.join(channel);
   });
 
-  // Corrigido para async/await e sintaxe do Postgres ($1, $2...)
   socket.on('chat:message', async ({ channel, content }) => {
     const user = session.user;
     if (!user || !content || !content.trim()) return;
@@ -64,7 +79,6 @@ io.on('connection', (socket) => {
     const textContent = content.trim();
 
     try {
-      // Inserção no Postgres usando RETURNING id
       const insertQuery = `
         INSERT INTO messages (channel, user_id, content) 
         VALUES ($1, $2, $3) 
@@ -90,7 +104,6 @@ io.on('connection', (socket) => {
   });
 });
 
-// Busca do histórico corrigida com async/await e sintaxe do Postgres ($1)
 app.get('/api/chat/:channel/history', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Não autenticado.' });
 
@@ -113,5 +126,5 @@ app.get('/api/chat/:channel/history', async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`TaskFlow server rodando com sucesso!`);
+  console.log(`TaskFlow server rodando com sucesso na porta ${PORT}!`);
 });
