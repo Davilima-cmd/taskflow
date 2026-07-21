@@ -38,6 +38,20 @@ const applyMigrations = async () => {
     await db.query(`
       ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';
     `);
+    // Garante a coluna 'color'
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';`);
+    
+    // Novas colunas para controle de usuários
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN DEFAULT FALSE;`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS limit_date VARCHAR(50) DEFAULT '2999-12-31';`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
+
+    console.log('✓ Migrações de segurança e usuários aplicadas com sucesso.');
+  } catch (err) {
+    console.log('ℹ️ Tabelas ainda não inicializadas.');
+  }
+};
 
     console.log('✓ Migrações de segurança aplicadas com sucesso.');
   } catch (err) {
