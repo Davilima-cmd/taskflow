@@ -29,6 +29,7 @@ function Shell() {
           <Route path="/docs" element={<Docs />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="*" element={<Navigate to="/" />} />
+          <Route path="/finance" element={<Finance />} />
         </Routes>
       </main>
 
