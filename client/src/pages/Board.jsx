@@ -9,11 +9,13 @@ export default function Board() {
   const [activeTask, setActiveTask] = useState(null); 
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false); 
   const [selectedColumnId, setSelectedColumnId] = useState(null);
+  
+  // Estado para controlar a tarefa sendo arrastada
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
 
   // Carrega o quadro unificado (com colunas, tarefas e subtarefas inclusas) e usuários
   const loadBoardData = async () => {
     try {
-      // Consome a rota principal otimizada
       const resBoard = await fetch('/api/board', { credentials: 'include' });
       const resUsers = await fetch('/api/users', { credentials: 'include' });
 
@@ -34,6 +36,85 @@ export default function Board() {
   useEffect(() => {
     loadBoardData();
   }, []);
+
+  /* ==========================================
+     🚀 LÓGICA DE DRAG & DROP (HTML5 NATIVO)
+     ========================================== */
+
+  // 1. Quando começa a arrastar o card
+  const handleDragStart = (e, taskId) => {
+    setDraggedTaskId(taskId);
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  // 2. Permite soltar o item na coluna
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
+  // 3. Quando o card é solto na nova coluna
+  const handleDrop = async (e, targetColumnId) => {
+    e.preventDefault();
+    if (!draggedTaskId) return;
+
+    // Localiza a coluna de origem e a tarefa
+    let originColumnId = null;
+    let taskToMove = null;
+
+    columns.forEach(col => {
+      const found = col.tasks?.find(t => t.id === draggedTaskId);
+      if (found) {
+        originColumnId = col.id;
+        taskToMove = found;
+      }
+    });
+
+    // Se soltou na mesma coluna, não faz nada
+    if (originColumnId === targetColumnId || !taskToMove) {
+      setDraggedTaskId(null);
+      return;
+    }
+
+    // Atualização Visual Otimista (Muda no front imediatamente)
+    setColumns(prevColumns =>
+      prevColumns.map(col => {
+        if (col.id === originColumnId) {
+          return {
+            ...col,
+            tasks: col.tasks.filter(t => t.id !== draggedTaskId)
+          };
+        }
+        if (col.id === targetColumnId) {
+          return {
+            ...col,
+            tasks: [...(col.tasks || []), { ...taskToMove, column_id: targetColumnId }]
+          };
+        }
+        return col;
+      })
+    );
+
+    setDraggedTaskId(null);
+
+    // Envia a mudança para o banco no Render
+    try {
+      const res = await fetch(`/api/board/tasks/${draggedTaskId}/move`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ column_id: targetColumnId })
+      });
+
+      if (!res.ok) {
+        throw new Error('Falha ao mover tarefa no servidor.');
+      }
+    } catch (err) {
+      console.error('❌ Erro ao salvar movimento:', err);
+      // Reverte e sincroniza caso falhe a rede
+      loadBoardData();
+    }
+  };
 
   return (
     <div className="board-page-container">
@@ -58,7 +139,12 @@ export default function Board() {
       {/* Quadro Kanban Renderizado */}
       <div className="board-columns">
         {columns.map(col => (
-          <div key={col.id} className="board-column">
+          <div 
+            key={col.id} 
+            className="board-column"
+            onDragOver={handleDragOver}
+            onDrop={(e) => handleDrop(e, col.id)}
+          >
             <h3 className="board-column-header">
               <span>{col.name}</span>
               <span className="column-count">
@@ -67,16 +153,18 @@ export default function Board() {
             </h3>
             
             {/* Cards de Tarefas/Pedidos */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', minHeight: '100px' }}>
               {(col.tasks || []).map(task => {
-                // Cálculo de progresso de subtarefas (Estilo ClickUp)
                 const totalSubtasks = task.subtasks?.length || 0;
                 const completedSubtasks = task.subtasks?.filter(st => st.is_completed).length || 0;
 
                 return (
                   <div 
                     key={task.id} 
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, task.id)}
                     className="task-card"
+                    style={{ cursor: 'grab' }}
                     onClick={() => setActiveTask(task)}
                   >
                     <div className="task-title">{task.title}</div>
@@ -108,7 +196,7 @@ export default function Board() {
                       <span className={`priority-pill priority-${task.priority || 'normal'}`}>
                         {task.priority || 'normal'}
                       </span>
-                      <span className="due-date">💰 R$ {parseFloat(task.valor_total).toFixed(2)}</span>
+                      <span className="due-date">💰 R$ {parseFloat(task.valor_total || 0).toFixed(2)}</span>
                     </div>
                   </div>
                 );
