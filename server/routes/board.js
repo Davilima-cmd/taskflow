@@ -179,12 +179,23 @@ router.put('/tasks/:id', async (req, res) => {
 router.put('/tasks/:id/move', async (req, res) => {
   const { column_id, position } = req.body;
 
+  if (!column_id) {
+    return res.status(400).json({ error: 'A coluna de destino é obrigatória.' });
+  }
+
   try {
     const taskCheck = await db.query('SELECT column_id FROM tasks WHERE id = $1', [req.params.id]);
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const oldColumnId = taskCheck.rows[0].column_id;
 
-    await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, position, req.params.id]);
+    // Se a posição não for informada, coloca no final da coluna destino
+    let newPosition = position;
+    if (newPosition === undefined || newPosition === null) {
+      const posCheck = await db.query('SELECT COALESCE(MAX(position), -1) as m FROM tasks WHERE column_id = $1', [column_id]);
+      newPosition = posCheck.rows[0].m + 1;
+    }
+
+    await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
 
     // Se mudou de coluna, grava o log no histórico do ClickUp
     if (oldColumnId !== column_id) {
@@ -237,7 +248,6 @@ router.post('/columns', async (req, res) => {
     return res.status(500).json({ error: 'Erro ao criar coluna.' });
   }
 });
-
 
 /* ==========================================
    🚀 NOVAS ROTAS EXCLUSIVAS DO CLICKUP
