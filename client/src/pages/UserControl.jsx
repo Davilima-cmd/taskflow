@@ -1,35 +1,52 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
 import UserModal from '../components/UserModal';
 
 export default function UserControl() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [users, setUsers] = useState([
-    // Mock inicial simulando os dados reais vindos do banco
-    { id: 1, name: 'ANDRÉ PRODUÇÃO', email: 'andre@producao.com', isAdmin: true, isSuspended: true, limitDate: '2026-07-14', updatedAt: '18/12/2025 23:38' },
-    { id: 2, name: 'NAMBIO FERREIRA', email: 'nambio.ferreira@producao.com', isAdmin: true, isSuspended: false, limitDate: '2999-12-31', updatedAt: '28/04/2026 10:47' }
-  ]);
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const handleSaveUser = (newUserData) => {
-    const newUser = {
-      id: Date.now(),
-      name: newUserData.name.toUpperCase(),
-      email: newUserData.email,
-      isAdmin: newUserData.isAdmin,
-      isSuspended: false,
-      limitDate: newUserData.limitDate,
-      updatedAt: new Date().toLocaleString('pt-BR', { hour12: false }).substring(0, 16)
-    };
-    setUsers([...users, newUser]);
+  // 1. Busca os usuários do banco ao carregar a página
+  const fetchUsers = async () => {
+    try {
+      const res = await axios.get('/api/users');
+      setUsers(res.data);
+    } catch (err) {
+      console.error('Erro ao buscar usuários:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const toggleSuspended = (id) => {
-    setUsers(users.map(u => u.id === id ? { ...u, isSuspended: !u.isSuspended } : u));
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  // 2. Envia o novo usuário cadastrado no modal para o servidor
+  const handleSaveUser = async (newUserData) => {
+    try {
+      await axios.post('/api/users', newUserData);
+      fetchUsers(); // Recarrega a tabela com os dados atualizados do banco
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao salvar usuário no servidor.');
+    }
+  };
+
+  // 3. Alterna o status (Desativado / Ativo) direto no banco
+  const toggleSuspended = async (id) => {
+    try {
+      await axios.patch(`/api/users/${id}/toggle-status`);
+      fetchUsers(); // Recarrega para mostrar o status atualizado
+    } catch (err) {
+      alert('Erro ao alterar status do usuário.');
+    }
   };
 
   const filteredUsers = users.filter(user => 
-    user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase())
+    (user.name && user.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
+    (user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
   return (
@@ -75,36 +92,50 @@ export default function UserControl() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800 text-sm">
-            {filteredUsers.map(user => (
-              <tr key={user.id} className="hover:bg-slate-800/30 transition">
-                <td className="py-3.5 px-4">
-                  <div className="font-medium text-slate-200">{user.name}</div>
-                  <div className="text-xs text-slate-500">{user.email}</div>
-                </td>
-                <td className="py-3.5 px-4">
-                  <span className={`px-2 py-0.5 rounded text-xs font-semibold ${user.isAdmin ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' : 'bg-slate-800 text-slate-500'}`}>
-                    {user.isAdmin ? 'Sim' : 'Não'}
-                  </span>
-                </td>
-                <td className="py-3.5 px-4">
-                  <button 
-                    onClick={() => toggleSuspended(user.id)}
-                    className={`px-2 py-0.5 rounded text-xs font-semibold border transition ${user.isSuspended ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}
-                  >
-                    {user.isSuspended ? 'Sim' : 'Não'}
-                  </button>
-                </td>
-                <td className="py-3.5 px-4 text-slate-300 font-mono text-xs">
-                  {user.limitDate.split('-').reverse().join('/')}
-                </td>
-                <td className="py-3.5 px-4 text-slate-400 font-mono text-xs">
-                  {user.updatedAt}
-                </td>
-                <td className="py-3.5 px-4 text-center">
-                  <button className="text-slate-500 hover:text-indigo-400 p-1 text-lg font-bold transition">⋮</button>
+            {loading ? (
+              <tr>
+                <td colSpan="6" className="py-6 text-center text-slate-500">
+                  A carregar usuários do banco...
                 </td>
               </tr>
-            ))}
+            ) : filteredUsers.length === 0 ? (
+              <tr>
+                <td colSpan="6" className="py-6 text-center text-slate-500">
+                  Nenhum usuário encontrado.
+                </td>
+              </tr>
+            ) : (
+              filteredUsers.map(user => (
+                <tr key={user.id} className="hover:bg-slate-800/30 transition">
+                  <td className="py-3.5 px-4">
+                    <div className="font-medium text-slate-200">{user.name}</div>
+                    <div className="text-xs text-slate-500">{user.email}</div>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <span className={`px-2 py-0.5 rounded text-xs font-semibold ${user.is_admin ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' : 'bg-slate-800 text-slate-500'}`}>
+                      {user.is_admin ? 'Sim' : 'Não'}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-4">
+                    <button 
+                      onClick={() => toggleSuspended(user.id)}
+                      className={`px-2 py-0.5 rounded text-xs font-semibold border transition ${user.is_suspended ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}
+                    >
+                      {user.is_suspended ? 'Sim' : 'Não'}
+                    </button>
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-300 font-mono text-xs">
+                    {user.limit_date ? user.limit_date.split('-').reverse().join('/') : '31/12/2999'}
+                  </td>
+                  <td className="py-3.5 px-4 text-slate-400 font-mono text-xs">
+                    {new Date(user.updated_at || user.created_at).toLocaleString('pt-BR')}
+                  </td>
+                  <td className="py-3.5 px-4 text-center">
+                    <button className="text-slate-500 hover:text-indigo-400 p-1 text-lg font-bold transition">⋮</button>
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
