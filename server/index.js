@@ -11,6 +11,7 @@ const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
 const productsRouter = require('./routes/products');
 const usersRoutes = require('./routes/users');
+const financeRoutes = require('./routes/finance');
 
 const app = express();
 const server = http.createServer(app);
@@ -42,6 +43,7 @@ app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
 app.use('/api/board/products', productsRouter);
 app.use('/api/users', usersRoutes);
+app.use('/api/finance', financeRoutes);
 
 // Compartilha a sessão do Express com o Socket.io
 io.engine.use(sessionMiddleware);
