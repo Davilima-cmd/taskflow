@@ -8,6 +8,9 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   const [valorTotal, setValorTotal] = useState(task ? task.valor_total : '');
   const [priority, setPriority] = useState(task ? (task.priority || 'normal') : 'normal');
 
+  // Estado para controle de exclusão
+  const [isDeleting, setIsDeleting] = useState(false);
+
   // Estados para as Subtarefas (Checklists estilo ClickUp)
   const [subtasks, setSubtasks] = useState(task?.subtasks || []);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -87,6 +90,39 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
       }
     } catch (err) {
       console.error('Erro ao submeter pedido:', err);
+    }
+  };
+
+  /* ==========================================================================
+     🗑️ EXCLUSÃO DE PEDIDO
+     ========================================================================== */
+  const handleDeleteTask = async () => {
+    if (!task?.id) return;
+
+    const confirmDelete = window.confirm(
+      `Tem certeza que deseja excluir o pedido "${task.title}"? Esta ação não pode ser desfeita.`
+    );
+
+    if (!confirmDelete) return;
+
+    setIsDeleting(true);
+
+    try {
+      const res = await fetch(`/api/board/tasks/${task.id}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        onSave(); // Recarrega o quadro e fecha o modal
+      } else {
+        alert('Erro ao excluir o pedido. Tente novamente.');
+      }
+    } catch (err) {
+      console.error('❌ Erro ao excluir pedido:', err);
+      alert('Erro de conexão ao excluir o pedido.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -224,9 +260,38 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
               <textarea rows="4" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Detalhes, adicionais, observações de entrega..." style={{ resize: 'none' }}></textarea>
             </div>
 
-            <button type="submit" className="btn" style={{ width: '100%', padding: '12px', marginTop: '4px' }}>
-              {task ? 'Salvar Alterações' : 'Criar Pedido'}
-            </button>
+            {/* Ações / Botões do Rodapé */}
+            <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+              <button type="submit" className="btn" style={{ flex: 1, padding: '12px' }}>
+                {task ? 'Salvar Alterações' : 'Criar Pedido'}
+              </button>
+
+              {/* Botão de Excluir exclusivo do modo edição */}
+              {task?.id && (
+                <button
+                  type="button"
+                  onClick={handleDeleteTask}
+                  disabled={isDeleting}
+                  style={{
+                    backgroundColor: '#ef4444',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '0 16px',
+                    fontWeight: '600',
+                    fontSize: '13px',
+                    cursor: isDeleting ? 'not-allowed' : 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    opacity: isDeleting ? 0.7 : 1
+                  }}
+                >
+                  🗑️ {isDeleting ? 'Excluindo...' : 'Excluir'}
+                </button>
+              )}
+            </div>
+
           </form>
 
           {/* Painel ClickUp de Subtarefas e Atividades (Direita - Apenas modo Edição) */}
