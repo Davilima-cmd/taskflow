@@ -7,7 +7,7 @@ const db = require('../db');
 router.get('/', async (req, res) => {
   try {
     const result = await db.query(`
-      SELECT id, name, email, color, is_admin, is_suspended, limit_date, created_at, updated_at 
+      SELECT id, name, email, color, is_admin, role, is_suspended, limit_date, created_at, updated_at 
       FROM users ORDER BY id ASC
     `);
     res.json(result.rows);
@@ -19,7 +19,7 @@ router.get('/', async (req, res) => {
 
 // 2. Criar novo usuário via Painel
 router.post('/', async (req, res) => {
-  const { name, email, password, isAdmin, limitDate } = req.body;
+  const { name, email, password, role, limitDate } = req.body;
 
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Nome, email e senha são obrigatórios.' });
@@ -34,11 +34,15 @@ router.post('/', async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
+    // Define perfil e booleano de admin
+    const userRole = role || 'VENDEDOR';
+    const isAdmin = userRole === 'ADMIN';
+
     const result = await db.query(
-      `INSERT INTO users (name, email, password_hash, is_admin, limit_date) 
-       VALUES ($1, $2, $3, $4, $5) 
-       RETURNING id, name, email, is_admin, is_suspended, limit_date, created_at`,
-      [name.toUpperCase(), email, passwordHash, isAdmin || false, limitDate || '2999-12-31']
+      `INSERT INTO users (name, email, password_hash, role, is_admin, limit_date) 
+       VALUES ($1, $2, $3, $4, $5, $6) 
+       RETURNING id, name, email, role, is_admin, is_suspended, limit_date, created_at`,
+      [name.toUpperCase(), email, passwordHash, userRole, isAdmin, limitDate || '2999-12-31']
     );
 
     res.status(201).json(result.rows[0]);
@@ -48,7 +52,50 @@ router.post('/', async (req, res) => {
   }
 });
 
-// 3. Alternar status Desativado/Ativo (is_suspended)
+// 3. Editar usuário e/ou redefinir senha
+router.put('/:id', async (req, res) => {
+  const { id } = req.params;
+  const { name, email, role, password, limitDate } = req.body;
+
+  try {
+    const userRole = role || 'VENDEDOR';
+    const isAdmin = userRole === 'ADMIN';
+
+    // Se uma nova senha for informada, atualiza com o novo hash
+    if (password && password.trim() !== '') {
+      const salt = await bcrypt.genSalt(10);
+      const passwordHash = await bcrypt.hash(password, salt);
+
+      const result = await db.query(
+        `UPDATE users 
+         SET name = $1, email = $2, role = $3, is_admin = $4, password_hash = $5, limit_date = $6, updated_at = CURRENT_TIMESTAMP 
+         WHERE id = $7 
+         RETURNING id, name, email, role, is_admin, is_suspended, limit_date, updated_at`,
+        [name.toUpperCase(), email, userRole, isAdmin, passwordHash, limitDate || '2999-12-31', id]
+      );
+
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Usuário não encontrado.' });
+      return res.json(result.rows[0]);
+    } else {
+      // Atualiza sem alterar a senha
+      const result = await db.query(
+        `UPDATE users 
+         SET name = $1, email = $2, role = $3, is_admin = $4, limit_date = $5, updated_at = CURRENT_TIMESTAMP 
+         WHERE id = $6 
+         RETURNING id, name, email, role, is_admin, is_suspended, limit_date, updated_at`,
+        [name.toUpperCase(), email, userRole, isAdmin, limitDate || '2999-12-31', id]
+      );
+
+      if (result.rows.length === 0) return res.status(404).json({ error: 'Usuário não encontrado.' });
+      return res.json(result.rows[0]);
+    }
+  } catch (err) {
+    console.error('Erro ao atualizar usuário:', err);
+    res.status(500).json({ error: 'Erro ao atualizar usuário no banco.' });
+  }
+});
+
+// 4. Alternar status Desativado/Ativo (is_suspended)
 router.patch('/:id/toggle-status', async (req, res) => {
   const { id } = req.params;
   try {
@@ -65,6 +112,21 @@ router.patch('/:id/toggle-status', async (req, res) => {
   } catch (err) {
     console.error('Erro ao alterar status:', err);
     res.status(500).json({ error: 'Erro ao atualizar usuário.' });
+  }
+});
+
+// 5. Excluir usuário do sistema
+router.delete('/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const result = await db.query('DELETE FROM users WHERE id = $1 RETURNING id', [id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+    res.json({ message: 'Usuário excluído com sucesso.', id });
+  } catch (err) {
+    console.error('Erro ao excluir usuário:', err);
+    res.status(500).json({ error: 'Erro ao excluir usuário do banco.' });
   }
 });
 
