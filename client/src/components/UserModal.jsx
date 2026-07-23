@@ -1,26 +1,55 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
-export default function UserModal({ isOpen, onClose, onSave }) {
+export default function UserModal({ isOpen, onClose, onSave, initialData }) {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     confirmPassword: '',
-    isAdmin: false,
+    role: 'VENDEDOR',
     limitDate: ''
   });
+
+  // Preenche ou limpa o formulário quando o modal abre
+  useEffect(() => {
+    if (initialData) {
+      setFormData({
+        name: initialData.name || '',
+        email: initialData.email || '',
+        password: '',
+        confirmPassword: '',
+        role: initialData.role || (initialData.is_admin ? 'ADMIN' : 'VENDEDOR'),
+        limitDate: initialData.limit_date ? initialData.limit_date.split('T')[0] : ''
+      });
+    } else {
+      setFormData({
+        name: '',
+        email: '',
+        password: '',
+        confirmPassword: '',
+        role: 'VENDEDOR',
+        limitDate: '2999-12-31'
+      });
+    }
+  }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (formData.password !== formData.confirmPassword) {
-      alert("As senhas não conferem!");
-      return;
+
+    // Validação de senhas
+    if (formData.password || formData.confirmPassword) {
+      if (formData.password !== formData.confirmPassword) {
+        alert("As senhas não conferem!");
+        return;
+      }
     }
+
     onSave(formData);
-    onClose();
   };
+
+  const isEditing = Boolean(initialData);
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -28,7 +57,9 @@ export default function UserModal({ isOpen, onClose, onSave }) {
         
         {/* Header do Modal */}
         <div className="bg-indigo-600 px-6 py-4 flex justify-between items-center">
-          <h2 className="text-lg font-semibold tracking-wide">Cadastro de Usuário</h2>
+          <h2 className="text-lg font-semibold tracking-wide">
+            {isEditing ? 'Editar Usuário / Redefinir Senha' : 'Cadastro de Usuário'}
+          </h2>
           <button onClick={onClose} className="text-white/80 hover:text-white text-xl font-bold">&times;</button>
         </div>
 
@@ -58,38 +89,45 @@ export default function UserModal({ isOpen, onClose, onSave }) {
             </div>
           </div>
 
-          <div className="flex items-center space-x-3 bg-slate-800/50 p-3 rounded border border-slate-800">
-            <input 
-              type="checkbox" 
-              id="adminCheckbox"
-              className="w-4 h-4 text-indigo-600 bg-slate-800 border-slate-700 rounded focus:ring-indigo-500"
-              checked={formData.isAdmin}
-              onChange={e => setFormData({...formData, isAdmin: e.target.checked})}
-            />
-            <label htmlFor="adminCheckbox" className="text-sm font-medium text-slate-300 select-none cursor-pointer">
-              Definir este usuário como Administrador
-            </label>
+          {/* Seleção de Perfil de Acesso */}
+          <div className="bg-slate-800/50 p-4 rounded-lg border border-slate-800">
+            <label className="block text-sm font-medium mb-1.5 text-slate-300">Perfil de Acesso / Permissões *</label>
+            <select
+              value={formData.role}
+              onChange={e => setFormData({...formData, role: e.target.value})}
+              className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+            >
+              <option value="VENDEDOR">Vendedor (Visualiza apenas suas vendas | Sem acesso ao financeiro)</option>
+              <option value="FINANCEIRO">Financeiro (Acesso a relatórios, faturamento e caixa)</option>
+              <option value="ADMIN">Administrador (Acesso total ao sistema e usuários)</option>
+            </select>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">Senha *</label>
+              <label className="block text-sm font-medium mb-1 text-slate-400">
+                {isEditing ? 'Nova Senha (deixe em branco para não alterar)' : 'Senha *'}
+              </label>
               <input 
                 type="password" 
-                required
+                required={!isEditing}
                 className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm"
                 value={formData.password}
+                placeholder={isEditing ? '••••••••' : 'Digite a senha'}
                 onChange={e => setFormData({...formData, password: e.target.value})}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">Confirmação de Senha *</label>
+              <label className="block text-sm font-medium mb-1 text-slate-400">
+                {isEditing ? 'Confirmar Nova Senha' : 'Confirmação de Senha *'}
+              </label>
               <input 
                 type="password" 
-                required
+                required={!isEditing && Boolean(formData.password)}
                 className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm"
                 value={formData.confirmPassword}
+                placeholder={isEditing ? '••••••••' : 'Confirme a senha'}
                 onChange={e => setFormData({...formData, confirmPassword: e.target.value})}
               />
             </div>
