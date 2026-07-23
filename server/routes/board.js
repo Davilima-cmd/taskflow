@@ -5,20 +5,110 @@ const requireAuth = require('../middleware/requireAuth');
 const router = express.Router();
 router.use(requireAuth);
 
-// 1. RETORNA O QUADRO COM COLUNAS, TAREFAS E SUBTAREFAS (Estilo ClickUp)
+/* ==========================================
+   📦 ROTAS DE GERENCIAMENTO DE PRODUTOS
+   ========================================== */
+
+// 1. LISTAR PRODUTOS
+router.get('/products', async (req, res) => {
+  try {
+    const result = await db.query('SELECT * FROM products ORDER BY created_at DESC');
+    return res.json(result.rows || []);
+  } catch (err) {
+    console.error('❌ Erro ao buscar produtos:', err);
+    return res.status(500).json({ error: 'Erro ao buscar produtos.' });
+  }
+});
+
+// 2. CADASTRAR PRODUTO
+router.post('/products', async (req, res) => {
+  const { name, description, price, cascas, image_url } = req.body;
+
+  if (!name || price === undefined) {
+    return res.status(400).json({ error: 'Nome e preço são obrigatórios.' });
+  }
+
+  try {
+    const query = `
+      INSERT INTO products (name, description, price, cascas, image_url)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *
+    `;
+    const values = [name, description || '', parseFloat(price) || 0, parseInt(cascas) || 1, image_url || null];
+    const result = await db.query(query, values);
+
+    return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error('❌ Erro ao cadastrar produto:', err);
+    return res.status(500).json({ error: 'Erro ao cadastrar produto.' });
+  }
+});
+
+// 3. EDITAR PRODUTO
+router.put('/products/:id', async (req, res) => {
+  const { name, description, price, cascas, image_url } = req.body;
+  const { id } = req.params;
+
+  try {
+    const checkProduct = await db.query('SELECT * FROM products WHERE id = $1', [id]);
+    if (checkProduct.rows.length === 0) {
+      return res.status(404).json({ error: 'Produto não encontrado.' });
+    }
+
+    const currentProduct = checkProduct.rows[0];
+
+    const query = `
+      UPDATE products
+      SET name = $1, description = $2, price = $3, cascas = $4, image_url = $5, updated_at = NOW()
+      WHERE id = $6
+      RETURNING *
+    `;
+    const values = [
+      name ?? currentProduct.name,
+      description ?? currentProduct.description,
+      price !== undefined ? parseFloat(price) : currentProduct.price,
+      cascas !== undefined ? parseInt(cascas) : currentProduct.cascas,
+      image_url !== undefined ? image_url : currentProduct.image_url,
+      id
+    ];
+
+    const result = await db.query(query, values);
+    return res.json(result.rows[0]);
+  } catch (err) {
+    console.error('❌ Erro ao atualizar produto:', err);
+    return res.status(500).json({ error: 'Erro ao atualizar produto.' });
+  }
+});
+
+// 4. EXCLUIR PRODUTO
+router.delete('/products/:id', async (req, res) => {
+  try {
+    const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [req.params.id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Produto não encontrado.' });
+    }
+    return res.json({ ok: true, message: 'Produto removido com sucesso.' });
+  } catch (err) {
+    console.error('❌ Erro ao excluir produto:', err);
+    return res.status(500).json({ error: 'Erro ao excluir produto.' });
+  }
+});
+
+/* ==========================================
+   📋 ROTAS DO QUADRO KANBAN & TAREFAS
+   ========================================== */
+
+// RETORNA O QUADRO COM COLUNAS, TAREFAS E SUBTAREFAS
 router.get('/', async (req, res) => {
   try {
-    // Busca o primeiro quadro disponível
     const boardResult = await db.query('SELECT * FROM boards ORDER BY id LIMIT 1');
     const board = boardResult.rows[0];
     
     if (!board) return res.json({ board: null, columns: [] });
 
-    // Busca as colunas do quadro
     const columnsResult = await db.query('SELECT * FROM columns WHERE board_id = $1 ORDER BY position', [board.id]);
     const columns = columnsResult.rows;
 
-    // Busca todas as tarefas
     const tasksQuery = `
       SELECT tasks.*, users.name as assignee_name, users.color as assignee_color
       FROM tasks 
@@ -29,7 +119,6 @@ router.get('/', async (req, res) => {
     const tasksResult = await db.query(tasksQuery, [board.id]);
     const tasks = tasksResult.rows || [];
 
-    // Busca TODAS as subtarefas deste quadro de uma só vez para evitar múltiplas queries lentas
     const subtasksResult = await db.query(`
       SELECT subtasks.* FROM subtasks 
       JOIN tasks ON subtasks.task_id = tasks.id 
@@ -38,10 +127,8 @@ router.get('/', async (req, res) => {
     `, [board.id]);
     const allSubtasks = subtasksResult.rows || [];
 
-    // Mapeia e organiza as tarefas (com suas respectivas subtarefas) dentro de suas colunas
     const columnsWithTasks = columns.map((col) => {
       const colTasks = tasks.filter((t) => t.column_id === col.id).map(task => {
-        // Acopla as subtarefas pertencentes a este card específico
         const taskSubtasks = allSubtasks.filter(st => st.task_id === task.id);
         return {
           ...task,
@@ -62,7 +149,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// 2. CRIAR TAREFA/PEDIDO + REGISTRO DE ATIVIDADE
+// CRIAR TAREFA / PEDIDO
 router.post('/tasks', async (req, res) => {
   const { 
     column_id, title, description, priority, due_date, assignee_id,
@@ -97,7 +184,6 @@ router.post('/tasks', async (req, res) => {
     ]);
     const newTaskId = result.rows[0].id;
 
-    // ClickUp: Cria o histórico inicial
     await db.query(
       'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
       [newTaskId, req.session.user.id, `criou a tarefa na coluna ${columnName}`]
@@ -110,7 +196,7 @@ router.post('/tasks', async (req, res) => {
   }
 });
 
-// 3. ATUALIZAR TAREFA E REGISTRAR MUDANÇAS (Ex: alteração de prioridade)
+// ATUALIZAR TAREFA E REGISTRAR MUDANÇAS
 router.put('/tasks/:id', async (req, res) => {
   const { 
     title, description, priority, due_date, assignee_id,
@@ -123,7 +209,6 @@ router.put('/tasks/:id', async (req, res) => {
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
 
-    // Deteta mudanças importantes para registrar no histórico estilo ClickUp
     let activityLogs = [];
     if (priority && priority !== task.priority) {
       activityLogs.push(`alterou a prioridade de "${task.priority}" para "${priority}"`);
@@ -160,7 +245,6 @@ router.put('/tasks/:id', async (req, res) => {
       req.params.id
     ]);
 
-    // Grava as alterações detetadas no histórico
     for (const log of activityLogs) {
       await db.query(
         'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
@@ -175,7 +259,7 @@ router.put('/tasks/:id', async (req, res) => {
   }
 });
 
-// 4. MOVER TAREFA (DRAG AND DROP) + LOG DE MOVIMENTAÇÃO
+// MOVER TAREFA (DRAG AND DROP)
 router.put('/tasks/:id/move', async (req, res) => {
   const { column_id, position } = req.body;
 
@@ -188,7 +272,6 @@ router.put('/tasks/:id/move', async (req, res) => {
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const oldColumnId = taskCheck.rows[0].column_id;
 
-    // Se a posição não for informada, coloca no final da coluna destino
     let newPosition = position;
     if (newPosition === undefined || newPosition === null) {
       const posCheck = await db.query('SELECT COALESCE(MAX(position), -1) as m FROM tasks WHERE column_id = $1', [column_id]);
@@ -197,7 +280,6 @@ router.put('/tasks/:id/move', async (req, res) => {
 
     await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
 
-    // Se mudou de coluna, grava o log no histórico do ClickUp
     if (oldColumnId !== column_id) {
       const colCheck = await db.query('SELECT name FROM columns WHERE id = $1', [column_id]);
       const columnName = colCheck.rows[0]?.name || 'Nova Coluna';
@@ -214,7 +296,7 @@ router.put('/tasks/:id/move', async (req, res) => {
   }
 });
 
-// 5. EXCLUIR TAREFA
+// EXCLUIR TAREFA
 router.delete('/tasks/:id', async (req, res) => {
   try {
     await db.query('DELETE FROM tasks WHERE id = $1', [req.params.id]);
@@ -225,7 +307,7 @@ router.delete('/tasks/:id', async (req, res) => {
   }
 });
 
-// 6. CRIAR NOVA COLUNA
+// CRIAR NOVA COLUNA
 router.post('/columns', async (req, res) => {
   const { name } = req.body;
 
@@ -250,10 +332,10 @@ router.post('/columns', async (req, res) => {
 });
 
 /* ==========================================
-   🚀 NOVAS ROTAS EXCLUSIVAS DO CLICKUP
+   💬 HISTÓRICO E SUBTAREFAS
    ========================================== */
 
-// 7. BUSCAR HISTÓRICO DE UMA TAREFA
+// BUSCAR HISTÓRICO DE UMA TAREFA
 router.get('/tasks/:id/activities', async (req, res) => {
   try {
     const result = await db.query(`
@@ -271,7 +353,7 @@ router.get('/tasks/:id/activities', async (req, res) => {
   }
 });
 
-// 8. CRIAR SUBTAREFA (Estilo Checklist ClickUp)
+// CRIAR SUBTAREFA
 router.post('/tasks/:id/subtasks', async (req, res) => {
   const { title } = req.body;
   if (!title) return res.status(400).json({ error: 'O título da subtarefa é obrigatório.' });
@@ -286,7 +368,6 @@ router.post('/tasks/:id/subtasks', async (req, res) => {
       RETURNING *
     `, [req.params.id, title, maxPos + 1]);
 
-    // Registra a ação no histórico
     await db.query(
       'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
       [req.params.id, req.session.user.id, `adicionou a subtarefa "${title}"`]
@@ -299,7 +380,7 @@ router.post('/tasks/:id/subtasks', async (req, res) => {
   }
 });
 
-// 9. ALTERNAR ESTADO DA SUBTAREFA (Concluir / Desmarcar)
+// ALTERNAR ESTADO DA SUBTAREFA
 router.put('/subtasks/:subtaskId/toggle', async (req, res) => {
   const { is_completed } = req.body;
 
@@ -314,7 +395,6 @@ router.put('/subtasks/:subtaskId/toggle', async (req, res) => {
     const subtask = result.rows[0];
     if (!subtask) return res.status(404).json({ error: 'Subtarefa não encontrada.' });
 
-    // Registra a ação no histórico
     const statusText = is_completed ? 'concluiu' : 'desmarcou';
     await db.query(
       'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
@@ -328,7 +408,7 @@ router.put('/subtasks/:subtaskId/toggle', async (req, res) => {
   }
 });
 
-// 10. EXCLUIR SUBTAREFA
+// EXCLUIR SUBTAREFA
 router.delete('/subtasks/:subtaskId', async (req, res) => {
   try {
     const checkResult = await db.query('SELECT task_id, title FROM subtasks WHERE id = $1', [req.params.subtaskId]);
