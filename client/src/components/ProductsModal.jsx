@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 
 export default function ProductsModal({ onClose }) {
   const [products, setProducts] = useState([]);
+  const [editingId, setEditingId] = useState(null); // ID do produto sendo editado
+
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
@@ -24,6 +26,26 @@ export default function ProductsModal({ onClose }) {
   useEffect(() => {
     loadProducts();
   }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setName('');
+    setDescription('');
+    setPrice('');
+    setCascas(1);
+    setImageFile(null);
+    setImagePreview('');
+  };
+
+  const handleEditClick = (product) => {
+    setEditingId(product.id);
+    setName(product.name || '');
+    setDescription(product.description || '');
+    setPrice(product.price || '');
+    setCascas(product.cascas || 1);
+    setImageFile(null);
+    setImagePreview(product.image_url || '');
+  };
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];
@@ -50,27 +72,26 @@ export default function ProductsModal({ onClose }) {
       formData.append('image', imageFile);
     }
 
+    const isEdit = Boolean(editingId);
+    const url = isEdit ? `/api/board/products/${editingId}` : '/api/board/products';
+    const method = isEdit ? 'PUT' : 'POST';
+
     try {
-      const r = await fetch('/api/board/products', {
-        method: 'POST',
+      const r = await fetch(url, {
+        method,
         body: formData,
         credentials: 'include',
       });
 
       if (r.ok) {
-        setName('');
-        setDescription('');
-        setPrice('');
-        setCascas(1);
-        setImageFile(null);
-        setImagePreview('');
+        resetForm();
         loadProducts();
       } else {
         const errData = await r.json();
-        alert(errData.error || 'Erro ao cadastrar produto');
+        alert(errData.error || `Erro ao ${isEdit ? 'atualizar' : 'cadastrar'} produto`);
       }
     } catch (err) {
-      console.error('Erro ao cadastrar produto:', err);
+      console.error(`Erro ao ${isEdit ? 'atualizar' : 'cadastrar'} produto:`, err);
     }
   };
 
@@ -82,6 +103,7 @@ export default function ProductsModal({ onClose }) {
         credentials: 'include',
       });
       if (r.ok) {
+        if (editingId === id) resetForm();
         loadProducts();
       }
     } catch (err) {
@@ -95,7 +117,7 @@ export default function ProductsModal({ onClose }) {
         
         {/* Cabeçalho */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px', borderBottom: '1px solid #2d2d35' }}>
-          <h2 style={{ margin: 0, color: '#fff' }}>Cadastro de Produtos / Sabores</h2>
+          <h2 style={{ margin: 0, color: '#fff' }}>Gerenciamento de Produtos / Sabores</h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#9ca3af', fontSize: '20px', cursor: 'pointer' }}>✕</button>
         </div>
 
@@ -103,15 +125,24 @@ export default function ProductsModal({ onClose }) {
           
           {/* Formulário (Esquerda) */}
           <form onSubmit={handleSubmit} style={{ width: '40%', padding: '20px', borderRight: '1px solid #2d2d35', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '15px' }}>
-            <h3 style={{ margin: '0 0 10px 0', color: '#ec4899', fontSize: '16px' }}>Novo Produto</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, color: editingId ? '#38bdf8' : '#ec4899', fontSize: '16px' }}>
+                {editingId ? 'Editar Produto' : 'Novo Produto'}
+              </h3>
+              {editingId && (
+                <button type="button" onClick={resetForm} style={{ background: 'none', border: 'none', color: '#9ca3af', fontSize: '11px', cursor: 'pointer', textDecoration: 'underline' }}>
+                  Cancelar Edição
+                </button>
+              )}
+            </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '11px', color: '#9ca3af', marginBottom: '5px' }}>NOME DO PRODUTO / SABOR</label>
+              <label style={{ display: 'block', fontSize: '11px', color: '#9ca3af', marginBottom: '5px' }}>NOME DO PRODUTO / SABOR *</label>
               <input required type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Kinder Bueno Especial" style={{ width: '100%', padding: '8px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '11px', color: '#9ca3af', marginBottom: '5px' }}>PREÇO DE VENDA (R$)</label>
+              <label style={{ display: 'block', fontSize: '11px', color: '#9ca3af', marginBottom: '5px' }}>PREÇO DE VENDA (R$) *</label>
               <input required type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" style={{ width: '100%', padding: '8px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
             </div>
 
@@ -136,8 +167,8 @@ export default function ProductsModal({ onClose }) {
               <textarea rows="3" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Detalhes..." style={{ width: '100%', padding: '8px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px', resize: 'none' }}></textarea>
             </div>
 
-            <button type="submit" style={{ background: '#ec4899', color: '#fff', border: 'none', padding: '10px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
-              Cadastrar Produto
+            <button type="submit" style={{ background: editingId ? '#0284c7' : '#ec4899', color: '#fff', border: 'none', padding: '10px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold' }}>
+              {editingId ? 'Salvar Alterações' : 'Cadastrar Produto'}
             </button>
           </form>
 
@@ -147,7 +178,7 @@ export default function ProductsModal({ onClose }) {
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {products.map((p) => (
-                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '15px', background: '#222227', padding: '12px', borderRadius: '8px', border: '1px solid #2d2d35' }}>
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '15px', background: editingId === p.id ? '#1e293b' : '#222227', padding: '12px', borderRadius: '8px', border: editingId === p.id ? '1px solid #38bdf8' : '1px solid #2d2d35' }}>
                   
                   {p.image_url ? (
                     <img src={p.image_url} alt={p.name} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '6px' }} />
@@ -164,9 +195,14 @@ export default function ProductsModal({ onClose }) {
                     </div>
                   </div>
 
-                  <button type="button" onClick={() => handleDelete(p.id)} style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '16px' }}>
-                    🗑️
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button type="button" onClick={() => handleEditClick(p)} title="Editar produto" style={{ background: 'transparent', border: 'none', color: '#38bdf8', cursor: 'pointer', fontSize: '16px' }}>
+                      ✏️
+                    </button>
+                    <button type="button" onClick={() => handleDelete(p.id)} title="Excluir produto" style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '16px' }}>
+                      🗑️
+                    </button>
+                  </div>
                 </div>
               ))}
 
