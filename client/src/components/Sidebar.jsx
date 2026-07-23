@@ -1,4 +1,4 @@
-// TaskFlow Sidebar Component - v1.0.1
+// Red'elicias Sidebar Component - Liquid Glass Style
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -15,14 +15,14 @@ export default function Sidebar({ onProductsClick }) {
       className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}
       style={{
         width: isCollapsed ? '70px' : '240px',
-        transition: 'width 0.3s ease',
+        transition: 'width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between'
       }}
     >
-      {/* Botão para Expandir / Recolher */}
+      {/* Botão para Expandir / Recolher em Liquid Glass */}
       <button
         onClick={() => setIsCollapsed(!isCollapsed)}
         title={isCollapsed ? "Expandir menu" : "Recolher menu"}
@@ -30,9 +30,9 @@ export default function Sidebar({ onProductsClick }) {
           position: 'absolute',
           right: '-12px',
           top: '20px',
-          background: '#6366f1',
+          background: 'linear-gradient(135deg, #f43f5e 0%, #e11d48 100%)',
           color: '#fff',
-          border: 'none',
+          border: '1px solid rgba(255, 255, 255, 0.3)',
           borderRadius: '50%',
           width: '24px',
           height: '24px',
@@ -40,18 +40,18 @@ export default function Sidebar({ onProductsClick }) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          fontSize: '12px',
+          fontSize: '11px',
           zIndex: 10,
-          boxShadow: '0 2px 6px rgba(0,0,0,0.3)'
+          boxShadow: '0 0 12px rgba(225, 29, 72, 0.4)'
         }}
       >
         {isCollapsed ? '❯' : '❮'}
       </button>
 
       <div>
-        {/* Marca / Logo */}
-        <div className="sidebar-brand" style={{ padding: '16px', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-          <span>♦</span> {!isCollapsed && 'TaskFlow'}
+        {/* Marca / Logo Red'elicias */}
+        <div className="sidebar-brand" style={{ padding: '20px 16px', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+          <span>🍓</span> {!isCollapsed && "Red'elicias"}
         </div>
 
         {/* Navegação */}
@@ -124,7 +124,7 @@ export default function Sidebar({ onProductsClick }) {
               fontSize: 'inherit',
               display: 'flex',
               alignItems: 'center',
-              padding: '10px 16px'
+              padding: '10px 14px'
             }}
           >
             🎁 {!isCollapsed && ' Produtos'}
@@ -134,7 +134,7 @@ export default function Sidebar({ onProductsClick }) {
 
       {/* Rodapé / Usuário */}
       <div className="sidebar-footer" style={{ overflow: 'hidden' }}>
-        <div className="sidebar-avatar" style={{ background: user?.color, flexShrink: 0 }}>
+        <div className="avatar" style={{ background: user?.color || '#e11d48' }}>
           {initials(user?.name)}
         </div>
         
