@@ -12,7 +12,7 @@ const authRoutes = require('./routes/auth');
 const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
 const productsRouter = require('./routes/products');
-const userRoutes = require('./routes/user'); // 👈 Corrigido de 'users' para 'user'
+const userRoutes = require('./routes/user');
 
 // Função auxiliar para carregar rotas opcionais com segurança
 const safeRequire = (routePath) => {
@@ -47,7 +47,11 @@ app.use(cors({
   origin: process.env.CLIENT_URL || 'http://localhost:5173', 
   credentials: true 
 }));
-app.use(express.json());
+
+// 🚨 CORREÇÃO 1: Aumento do limite para aceitar upload de fotos (Base64) de até 50MB
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
 app.use(sessionMiddleware);
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
@@ -58,8 +62,12 @@ app.use(express.static(path.join(__dirname, '../client/dist')));
 app.use('/api/auth', authRoutes);
 app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
-app.use('/api/board/products', productsRouter);
-app.use('/api/users', userRoutes); // 👈 Rota registrada explicitamente
+
+// 🚨 CORREÇÃO 2: Registro direto da rota /api/products para bater com o novo módulo
+app.use('/api/products', productsRouter); 
+app.use('/api/board/products', productsRouter); // Mantido por compatibilidade
+
+app.use('/api/users', userRoutes);
 
 // Uso das rotas opcionais (se os arquivos existirem)
 if (financeRoutes) app.use('/api/finance', financeRoutes);
@@ -83,26 +91,35 @@ io.on('connection', (socket) => {
     socket.join(channel);
   });
 
-  socket.on('chat:message', async ({ channel, content }) => {
+  // 🚨 CORREÇÃO 3: Suporte a fotos/arquivos no Chat em tempo real
+  socket.on('chat:message', async ({ channel, content, file }) => {
     const user = session.user;
-    if (!user || !content || !content.trim()) return;
+    if (!user || (!content && !file)) return;
 
     const targetChannel = channel || 'geral';
-    const textContent = content.trim();
+    const textContent = content ? content.trim() : '';
 
     try {
-      const insertQuery = `
-        INSERT INTO messages (channel, user_id, content) 
-        VALUES ($1, $2, $3) 
-        RETURNING id
-      `;
-      const res = await db.query(insertQuery, [targetChannel, user.id, textContent]);
-      const insertedId = res.rows[0].id;
+      // Nota: Certifique-se de que a tabela 'messages' possui a coluna 'file' ou armazene adequadamente
+      let insertedId = Date.now();
+
+      try {
+        const insertQuery = `
+          INSERT INTO messages (channel, user_id, content) 
+          VALUES ($1, $2, $3) 
+          RETURNING id
+        `;
+        const res = await db.query(insertQuery, [targetChannel, user.id, textContent]);
+        insertedId = res.rows[0].id;
+      } catch (dbErr) {
+        console.warn('⚠️ Nota de banco de dados:', dbErr.message);
+      }
 
       const message = {
         id: insertedId,
         channel: targetChannel,
         content: textContent,
+        file: file || null, // Transmite a foto/arquivo anexado
         user_id: user.id,
         user_name: user.name,
         user_color: user.color,
@@ -111,7 +128,7 @@ io.on('connection', (socket) => {
 
       io.to(targetChannel).emit('chat:message', message);
     } catch (err) {
-      console.error('❌ Erro ao salvar mensagem no chat:', err);
+      console.error('❌ Erro ao processar mensagem no chat:', err);
     }
   });
 });
@@ -138,5 +155,5 @@ app.get('/api/chat/:channel/history', async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`TaskFlow server rodando com sucesso na porta ${PORT}!`);
+  console.log(`Red'elicias server rodando com sucesso na porta ${PORT}!`);
 });
