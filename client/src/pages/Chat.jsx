@@ -22,8 +22,15 @@ export default function Chat() {
 
     socket = io('/', { withCredentials: true });
     socket.emit('join', CHANNEL);
+
+    // Escuta novas mensagens
     socket.on('chat:message', (msg) => {
       setMessages((prev) => [...prev, msg]);
+    });
+
+    // Escuta mensagens deletadas para remover da lista local em tempo real
+    socket.on('chat:deleted', ({ id }) => {
+      setMessages((prev) => prev.filter((m) => m.id !== id));
     });
 
     return () => socket.disconnect();
@@ -74,6 +81,12 @@ export default function Chat() {
     removeSelectedFile();
   }
 
+  // Função para acionar a exclusão via Socket
+  function deleteMessage(id) {
+    if (!window.confirm('Deseja excluir esta mensagem?')) return;
+    socket.emit('chat:delete', { id, channel: CHANNEL });
+  }
+
   return (
     <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
       {/* Cabeçalho */}
@@ -93,7 +106,7 @@ export default function Chat() {
         overflow: 'hidden'
       }}>
         
-        {/* Lista de Mensagens estilo WhatsApp */}
+        {/* Lista de Mensagens */}
         <div style={{ 
           flex: 1, 
           overflowY: 'auto', 
@@ -149,7 +162,7 @@ export default function Chat() {
                   {/* Anexo de Imagem ou Arquivo */}
                   {fileData && (
                     <div style={{ marginBottom: m.content ? '8px' : '0' }}>
-                      {fileData.type?.startsWith('image/') || typeof fileData === 'string' && fileData.startsWith('data:image') ? (
+                      {fileData.type?.startsWith('image/') || (typeof fileData === 'string' && fileData.startsWith('data:image')) ? (
                         <img 
                           src={fileData.data || fileData} 
                           alt="Anexo" 
@@ -186,15 +199,39 @@ export default function Chat() {
                     </div>
                   )}
 
-                  {/* Horário */}
+                  {/* Rodapé do Balão: Botão Excluir e Horário */}
                   <div style={{ 
-                    fontSize: '10px', 
-                    color: 'var(--ink-muted)', 
-                    textAlign: 'right', 
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
                     marginTop: '4px',
-                    fontFamily: 'monospace'
+                    gap: '12px'
                   }}>
-                    {m.created_at ? new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Agora'}
+                    {isMe && m.id && (
+                      <button
+                        onClick={() => deleteMessage(m.id)}
+                        title="Excluir mensagem"
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          color: '#f43f5e',
+                          cursor: 'pointer',
+                          fontSize: '11px',
+                          padding: 0,
+                          opacity: 0.7
+                        }}
+                      >
+                        🗑️
+                      </button>
+                    )}
+                    <span style={{ 
+                      fontSize: '10px', 
+                      color: 'var(--ink-muted)', 
+                      fontFamily: 'monospace',
+                      marginLeft: 'auto'
+                    }}>
+                      {m.created_at ? new Date(m.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Agora'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -203,7 +240,7 @@ export default function Chat() {
           <div ref={bottomRef} />
         </div>
 
-        {/* Prévia do Arquivo Anexado Antes de Enviar */}
+        {/* Prévia de Anexo */}
         {selectedFile && (
           <div style={{ 
             padding: '10px 16px', 
