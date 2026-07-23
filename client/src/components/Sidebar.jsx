@@ -80,7 +80,7 @@ export default function Sidebar({ onProductsClick }) {
             👥 {!isCollapsed && ' Usuários'}
           </NavLink>
 
-          {/* 💰 Módulo Financeiro Adicionado Aqui */}
+          {/* 💰 Módulo Financeiro */}
           <NavLink 
             to="/finance" 
             className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
