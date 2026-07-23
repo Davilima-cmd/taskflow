@@ -7,19 +7,27 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
     password: '',
     confirmPassword: '',
     role: 'VENDEDOR',
-    limitDate: ''
+    limitDate: '2999-12-31'
   });
 
-  // Preenche ou limpa o formulário quando o modal abre
+  // Preenche ou limpa o formulário quando o modal abre (com checagens de segurança)
   useEffect(() => {
     if (initialData) {
+      // Trata com segurança a data para não quebrar a aplicação caso venha nula ou sem formato string
+      let formattedDate = '2999-12-31';
+      if (initialData.limit_date) {
+        formattedDate = String(initialData.limit_date).split('T')[0];
+      } else if (initialData.limitDate) {
+        formattedDate = String(initialData.limitDate).split('T')[0];
+      }
+
       setFormData({
         name: initialData.name || '',
         email: initialData.email || '',
         password: '',
         confirmPassword: '',
         role: initialData.role || (initialData.is_admin ? 'ADMIN' : 'VENDEDOR'),
-        limitDate: initialData.limit_date ? initialData.limit_date.split('T')[0] : ''
+        limitDate: formattedDate
       });
     } else {
       setFormData({
@@ -46,7 +54,14 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
       }
     }
 
-    onSave(formData);
+    // Prepara os dados enviando os campos compatíveis tanto com 'is_admin' quanto 'role'
+    const payload = {
+      ...formData,
+      is_admin: formData.role === 'ADMIN',
+      limit_date: formData.limitDate || '2999-12-31'
+    };
+
+    onSave(payload);
   };
 
   const isEditing = Boolean(initialData);
@@ -60,7 +75,7 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
           <h2 className="text-lg font-semibold tracking-wide">
             {isEditing ? 'Editar Usuário / Redefinir Senha' : 'Cadastro de Usuário'}
           </h2>
-          <button onClick={onClose} className="text-white/80 hover:text-white text-xl font-bold">&times;</button>
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white text-xl font-bold">&times;</button>
         </div>
 
         {/* Formulário */}
@@ -71,7 +86,7 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
               <input 
                 type="email" 
                 required
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm"
+                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
                 value={formData.email}
                 onChange={e => setFormData({...formData, email: e.target.value})}
               />
@@ -82,7 +97,7 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
               <input 
                 type="text" 
                 required
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm"
+                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
                 value={formData.name}
                 onChange={e => setFormData({...formData, name: e.target.value})}
               />
@@ -106,12 +121,12 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1 text-slate-400">
-                {isEditing ? 'Nova Senha (deixe em branco para não alterar)' : 'Senha *'}
+                {isEditing ? 'Nova Senha (deixe em branco para manter)' : 'Senha *'}
               </label>
               <input 
                 type="password" 
                 required={!isEditing}
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm"
+                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
                 value={formData.password}
                 placeholder={isEditing ? '••••••••' : 'Digite a senha'}
                 onChange={e => setFormData({...formData, password: e.target.value})}
@@ -125,7 +140,7 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
               <input 
                 type="password" 
                 required={!isEditing && Boolean(formData.password)}
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm"
+                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
                 value={formData.confirmPassword}
                 placeholder={isEditing ? '••••••••' : 'Confirme a senha'}
                 onChange={e => setFormData({...formData, confirmPassword: e.target.value})}
