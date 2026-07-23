@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import UserModal from '../components/UserModal';
 
+const initials = (name = '') =>
+  name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+
 export default function UserControl() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -114,57 +117,63 @@ export default function UserControl() {
   };
 
   return (
-    <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans">
+    <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
       
-      {/* Abas Superiores */}
-      <div className="flex space-x-6 border-b border-slate-800 mb-6 text-xs font-semibold tracking-wider text-slate-400">
-        <button className="pb-3 border-b-2 border-indigo-500 text-indigo-400">USUÁRIOS E PERMISSÕES</button>
-        <button className="pb-3 hover:text-slate-200 transition">CONFIGURAÇÕES</button>
-      </div>
+      {/* Cabeçalho da Página */}
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">👥 Controle de Usuários</h1>
+          <p className="page-subtitle">Gerencie permissões, perfis de acesso e contas do sistema Red'elicias</p>
+        </div>
 
-      {/* Ferramentas */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <button 
           onClick={handleOpenCreateModal}
-          className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm px-4 py-2.5 rounded shadow flex items-center gap-1.5 transition self-start"
+          className="btn"
         >
-          <span className="text-lg font-bold leading-none">+</span> Adicionar usuário
+          <span style={{ fontSize: '18px', lineHeight: 1 }}>+</span> Adicionar usuário
         </button>
-
-        <div className="relative w-full sm:max-w-md">
-          <input 
-            type="text" 
-            placeholder="Pesquise pelo nome ou email do usuário..."
-            className="w-full bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 placeholder-slate-500 text-slate-100"
-            value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-          />
-        </div>
       </div>
 
-      {/* Tabela Principal */}
-      <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-x-auto shadow-xl">
-        <table className="w-full text-left border-collapse min-w-[800px]">
+      {/* Barra de Pesquisa */}
+      <div style={{ marginBottom: '20px', maxWidth: '420px' }} className="field">
+        <input 
+          type="text" 
+          placeholder="Pesquise por nome ou e-mail..."
+          value={searchTerm}
+          onChange={e => setSearchTerm(e.target.value)}
+        />
+      </div>
+
+      {/* Tabela Principal em Liquid Glass */}
+      <div className="card" style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '780px' }}>
           <thead>
-            <tr className="border-b border-slate-800 bg-slate-900/50 text-slate-400 text-xs font-semibold tracking-wider uppercase">
-              <th className="py-3.5 px-4">Nome / E-mail</th>
-              <th className="py-3.5 px-4">Perfil de Acesso</th>
-              <th className="py-3.5 px-4">Desativado</th>
-              <th className="py-3.5 px-4">Data Limite</th>
-              <th className="py-3.5 px-4">Últ. Atualização</th>
-              <th className="py-3.5 px-4 text-center">Ações</th>
+            <tr style={{ 
+              borderBottom: '1px solid var(--glass-border)', 
+              background: 'rgba(255, 255, 255, 0.02)',
+              color: 'var(--ink-soft)',
+              fontSize: '11px',
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em'
+            }}>
+              <th style={{ padding: '16px' }}>Usuário</th>
+              <th style={{ padding: '16px' }}>Perfil de Acesso</th>
+              <th style={{ padding: '16px' }}>Desativado</th>
+              <th style={{ padding: '16px' }}>Data Limite</th>
+              <th style={{ padding: '16px' }}>Últ. Atualização</th>
+              <th style={{ padding: '16px', textAlign: 'center' }}>Ações</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800 text-sm">
+          <tbody style={{ fontSize: '13.5px' }}>
             {loading ? (
               <tr>
-                <td colSpan="6" className="py-6 text-center text-slate-500">
+                <td colSpan="6" style={{ padding: '32px', textAlign: 'center', color: 'var(--ink-soft)' }}>
                   Carregando usuários do banco...
                 </td>
               </tr>
             ) : filteredUsers.length === 0 ? (
               <tr>
-                <td colSpan="6" className="py-6 text-center text-slate-500">
+                <td colSpan="6" style={{ padding: '32px', textAlign: 'center', color: 'var(--ink-soft)' }}>
                   Nenhum usuário encontrado.
                 </td>
               </tr>
@@ -172,49 +181,96 @@ export default function UserControl() {
               filteredUsers.map(user => {
                 const userRole = user.role || (user.is_admin ? 'ADMIN' : 'VENDEDOR');
                 return (
-                  <tr key={user.id} className="hover:bg-slate-800/30 transition">
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium text-slate-200">{user.name}</div>
-                      <div className="text-xs text-slate-500">{user.email}</div>
+                  <tr key={user.id} style={{ 
+                    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                    transition: 'background 0.2s ease'
+                  }}>
+                    {/* Usuário + Avatar */}
+                    <td style={{ padding: '14px 16px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div className="avatar" style={{ background: user.color || 'var(--accent)' }}>
+                          {initials(user.name)}
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 600, color: 'var(--ink)' }}>{user.name}</div>
+                          <div style={{ fontSize: '12px', color: 'var(--ink-soft)' }}>{user.email}</div>
+                        </div>
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <span className={`px-2.5 py-1 rounded text-xs font-semibold border ${
-                        userRole === 'ADMIN'
-                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
-                          : userRole === 'FINANCEIRO'
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                          : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
-                      }`}>
+
+                    {/* Badge do Perfil */}
+                    <td style={{ padding: '14px 16px' }}>
+                      <span style={{
+                        padding: '4px 10px',
+                        borderRadius: '8px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        letterSpacing: '0.04em',
+                        display: 'inline-block',
+                        background: userRole === 'ADMIN' ? 'rgba(244, 63, 94, 0.18)' : userRole === 'FINANCEIRO' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(59, 130, 246, 0.18)',
+                        color: userRole === 'ADMIN' ? '#f43f5e' : userRole === 'FINANCEIRO' ? '#34d399' : '#60a5fa',
+                        border: `1px solid ${userRole === 'ADMIN' ? 'rgba(244, 63, 94, 0.35)' : userRole === 'FINANCEIRO' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(59, 130, 246, 0.35)'}`
+                      }}>
                         {userRole}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4">
+
+                    {/* Status Desativado */}
+                    <td style={{ padding: '14px 16px' }}>
                       <button 
                         onClick={() => toggleSuspended(user.id)}
-                        className={`px-2 py-0.5 rounded text-xs font-semibold border transition ${user.is_suspended ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '8px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          background: user.is_suspended ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.15)',
+                          color: user.is_suspended ? '#fca5a5' : '#6ee7b7',
+                          border: `1px solid ${user.is_suspended ? 'rgba(239, 68, 68, 0.4)' : 'rgba(16, 185, 129, 0.3)'}`,
+                          transition: 'all 0.2s ease'
+                        }}
                       >
                         {user.is_suspended ? 'Sim' : 'Não'}
                       </button>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-300 font-mono text-xs">
+
+                    {/* Data Limite */}
+                    <td style={{ padding: '14px 16px', color: 'var(--ink-soft)', fontFamily: 'monospace', fontSize: '12px' }}>
                       {formatDateLimit(user.limit_date)}
                     </td>
-                    <td className="py-3.5 px-4 text-slate-400 font-mono text-xs">
+
+                    {/* Última Atualização */}
+                    <td style={{ padding: '14px 16px', color: 'var(--ink-muted)', fontFamily: 'monospace', fontSize: '12px' }}>
                       {formatDateTime(user.updated_at || user.created_at)}
                     </td>
-                    <td className="py-3.5 px-4 text-center space-x-2">
-                      <button 
-                        onClick={() => handleOpenEditModal(user)}
-                        className="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-400 px-2.5 py-1 rounded border border-slate-700 transition"
-                      >
-                        ✏️ Editar
-                      </button>
-                      <button 
-                        onClick={() => handleDeleteUser(user.id, user.name)}
-                        className="text-xs bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 px-2.5 py-1 rounded border border-rose-800/40 transition"
-                      >
-                        🗑️ Excluir
-                      </button>
+
+                    {/* Ações */}
+                    <td style={{ padding: '14px 16px', textAlign: 'center' }}>
+                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                        <button 
+                          onClick={() => handleOpenEditModal(user)}
+                          className="btn-ghost"
+                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                        >
+                          ✏️ Editar
+                        </button>
+                        <button 
+                          onClick={() => handleDeleteUser(user.id, user.name)}
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            borderRadius: 'var(--radius)',
+                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                            background: 'rgba(239, 68, 68, 0.15)',
+                            color: '#fca5a5',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          🗑️ Excluir
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
