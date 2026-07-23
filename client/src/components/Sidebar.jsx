@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 const initials = (name = '') =>
   name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 
-export default function Sidebar({ onProductsClick }) {
+export default function Sidebar() {
   const { user, logout } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
@@ -90,6 +90,15 @@ export default function Sidebar({ onProductsClick }) {
             💰 {!isCollapsed && ' Financeiro'}
           </NavLink>
 
+          {/* 🍓 Módulo Produtos */}
+          <NavLink 
+            to="/products" 
+            className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
+            title={isCollapsed ? "Produtos" : ""}
+          >
+            🍓 {!isCollapsed && ' Produtos'}
+          </NavLink>
+
           <NavLink 
             to="/docs" 
             className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
@@ -105,30 +114,6 @@ export default function Sidebar({ onProductsClick }) {
           >
             💬 {!isCollapsed && ' Chat'}
           </NavLink>
-
-          {/* Botão de Produtos */}
-          <button 
-            onClick={(e) => {
-              e.preventDefault();
-              if (onProductsClick) onProductsClick();
-            }}
-            className="sidebar-link"
-            title={isCollapsed ? "Produtos" : ""}
-            style={{ 
-              background: 'none', 
-              border: 'none', 
-              textAlign: 'left', 
-              cursor: 'pointer', 
-              width: '100%',
-              fontFamily: 'inherit',
-              fontSize: 'inherit',
-              display: 'flex',
-              alignItems: 'center',
-              padding: '10px 14px'
-            }}
-          >
-            🎁 {!isCollapsed && ' Produtos'}
-          </button>
         </nav>
       </div>
 
