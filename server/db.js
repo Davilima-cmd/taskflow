@@ -39,7 +39,14 @@ const applyMigrations = async () => {
     // 2. Garante que a tabela 'tasks' tenha a coluna 'priority' se já existir
     await db.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';`);
 
-    console.log('✓ Migrações de segurança e usuários aplicadas com sucesso.');
+    // 3. Garante que a tabela 'products' tenha todas as colunas necessárias caso tenha sido criada em versão anterior
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS cascas INTEGER DEFAULT 1;`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
+
+    console.log('✓ Migrações de segurança, usuários e produtos aplicadas com sucesso.');
   } catch (err) {
     console.log('ℹ️ Tabelas ainda não inicializadas. Serão criadas pelo initDb().');
   }
@@ -168,7 +175,9 @@ const initDb = async () => {
         description TEXT DEFAULT '',
         price DECIMAL(10, 2) NOT NULL DEFAULT 0.0,
         cascas INTEGER DEFAULT 1,
-        image_url TEXT
+        image_url TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
