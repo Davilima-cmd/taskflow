@@ -4,6 +4,7 @@ import UserModal from '../components/UserModal';
 
 export default function UserControl() {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -24,17 +25,48 @@ export default function UserControl() {
     fetchUsers();
   }, []);
 
-  // 2. Envia o novo usuário cadastrado no modal para o servidor
-  const handleSaveUser = async (newUserData) => {
+  // Abre o modal para novo cadastro
+  const handleOpenCreateModal = () => {
+    setEditingUser(null);
+    setIsModalOpen(true);
+  };
+
+  // Abre o modal para editar/redefinir senha
+  const handleOpenEditModal = (user) => {
+    setEditingUser(user);
+    setIsModalOpen(true);
+  };
+
+  // 2. Envia o usuário cadastrado ou editado para o servidor
+  const handleSaveUser = async (userData) => {
     try {
-      await axios.post('/api/users', newUserData);
+      if (editingUser) {
+        await axios.put(`/api/users/${editingUser.id}`, userData);
+      } else {
+        await axios.post('/api/users', userData);
+      }
+      setIsModalOpen(false);
+      setEditingUser(null);
       fetchUsers(); // Recarrega a tabela com os dados atualizados do banco
     } catch (err) {
       alert(err.response?.data?.error || 'Erro ao salvar usuário no servidor.');
     }
   };
 
-  // 3. Alterna o status (Desativado / Ativo) direto no banco
+  // 3. Exclui o usuário do banco
+  const handleDeleteUser = async (id, name) => {
+    if (!window.confirm(`Tem certeza que deseja excluir permanentemente o usuário "${name}"?`)) {
+      return;
+    }
+    try {
+      await axios.delete(`/api/users/${id}`);
+      fetchUsers();
+    } catch (err) {
+      alert(err.response?.data?.error || 'Erro ao excluir usuário.');
+    }
+  };
+
+  // 4. Alterna o status (Desativado / Ativo) direto no banco
   const toggleSuspended = async (id) => {
     try {
       await axios.patch(`/api/users/${id}/toggle-status`);
@@ -54,14 +86,14 @@ export default function UserControl() {
       
       {/* Abas Superiores Modulares */}
       <div className="flex space-x-6 border-b border-slate-800 mb-6 text-xs font-semibold tracking-wider text-slate-400">
-        <button className="pb-3 border-b-2 border-indigo-500 text-indigo-400">USUÁRIOS</button>
+        <button className="pb-3 border-b-2 border-indigo-500 text-indigo-400">USUÁRIOS E PERMISSÕES</button>
         <button className="pb-3 hover:text-slate-200 transition">CONFIGURAÇÕES</button>
       </div>
 
       {/* Ferramentas de Controle */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <button 
-          onClick={() => setIsModalOpen(true)}
+          onClick={handleOpenCreateModal}
           className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm px-4 py-2.5 rounded shadow flex items-center gap-1.5 transition self-start"
         >
           <span className="text-lg font-bold leading-none">+</span> Adicionar usuário
@@ -83,11 +115,11 @@ export default function UserControl() {
         <table className="w-full text-left border-collapse min-w-[800px]">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-900/50 text-slate-400 text-xs font-semibold tracking-wider uppercase">
-              <th className="py-3.5 px-4">Nome/Usuário</th>
-              <th className="py-3.5 px-4">Admin</th>
+              <th className="py-3.5 px-4">Nome / E-mail</th>
+              <th className="py-3.5 px-4">Perfil de Acesso</th>
               <th className="py-3.5 px-4">Desativado</th>
-              <th className="py-3.5 px-4">Data limite de acesso</th>
-              <th className="py-3.5 px-4">Últ. atualização</th>
+              <th className="py-3.5 px-4">Data Limite</th>
+              <th className="py-3.5 px-4">Últ. Atualização</th>
               <th className="py-3.5 px-4 text-center">Ações</th>
             </tr>
           </thead>
@@ -95,7 +127,7 @@ export default function UserControl() {
             {loading ? (
               <tr>
                 <td colSpan="6" className="py-6 text-center text-slate-500">
-                  A carregar usuários do banco...
+                  Carregando usuários do banco...
                 </td>
               </tr>
             ) : filteredUsers.length === 0 ? (
@@ -105,46 +137,72 @@ export default function UserControl() {
                 </td>
               </tr>
             ) : (
-              filteredUsers.map(user => (
-                <tr key={user.id} className="hover:bg-slate-800/30 transition">
-                  <td className="py-3.5 px-4">
-                    <div className="font-medium text-slate-200">{user.name}</div>
-                    <div className="text-xs text-slate-500">{user.email}</div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className={`px-2 py-0.5 rounded text-xs font-semibold ${user.is_admin ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20' : 'bg-slate-800 text-slate-500'}`}>
-                      {user.is_admin ? 'Sim' : 'Não'}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <button 
-                      onClick={() => toggleSuspended(user.id)}
-                      className={`px-2 py-0.5 rounded text-xs font-semibold border transition ${user.is_suspended ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}
-                    >
-                      {user.is_suspended ? 'Sim' : 'Não'}
-                    </button>
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-300 font-mono text-xs">
-                    {user.limit_date ? user.limit_date.split('-').reverse().join('/') : '31/12/2999'}
-                  </td>
-                  <td className="py-3.5 px-4 text-slate-400 font-mono text-xs">
-                    {new Date(user.updated_at || user.created_at).toLocaleString('pt-BR')}
-                  </td>
-                  <td className="py-3.5 px-4 text-center">
-                    <button className="text-slate-500 hover:text-indigo-400 p-1 text-lg font-bold transition">⋮</button>
-                  </td>
-                </tr>
-              ))
+              filteredUsers.map(user => {
+                const userRole = user.role || (user.is_admin ? 'ADMIN' : 'VENDEDOR');
+                return (
+                  <tr key={user.id} className="hover:bg-slate-800/30 transition">
+                    <td className="py-3.5 px-4">
+                      <div className="font-medium text-slate-200">{user.name}</div>
+                      <div className="text-xs text-slate-500">{user.email}</div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className={`px-2.5 py-1 rounded text-xs font-semibold border ${
+                        userRole === 'ADMIN'
+                          ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                          : userRole === 'FINANCEIRO'
+                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                          : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                      }`}>
+                        {userRole}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <button 
+                        onClick={() => toggleSuspended(user.id)}
+                        className={`px-2 py-0.5 rounded text-xs font-semibold border transition ${user.is_suspended ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'}`}
+                      >
+                        {user.is_suspended ? 'Sim' : 'Não'}
+                      </button>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-300 font-mono text-xs">
+                      {user.limit_date ? user.limit_date.split('T')[0].split('-').reverse().join('/') : '31/12/2999'}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-400 font-mono text-xs">
+                      {new Date(user.updated_at || user.created_at).toLocaleString('pt-BR')}
+                    </td>
+                    <td className="py-3.5 px-4 text-center space-x-2">
+                      <button 
+                        onClick={() => handleOpenEditModal(user)}
+                        className="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-400 px-2.5 py-1 rounded border border-slate-700 transition"
+                        title="Editar usuário e senha"
+                      >
+                        ✏️ Editar
+                      </button>
+                      <button 
+                        onClick={() => handleDeleteUser(user.id, user.name)}
+                        className="text-xs bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 px-2.5 py-1 rounded border border-rose-800/40 transition"
+                        title="Excluir usuário"
+                      >
+                        🗑️ Excluir
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
 
-      {/* Injeção Dinâmica do Modal */}
+      {/* Modal para Cadastro e Edição de Usuário */}
       <UserModal 
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingUser(null);
+        }}
         onSave={handleSaveUser}
+        initialData={editingUser}
       />
     </div>
   );
