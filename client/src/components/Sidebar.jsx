@@ -18,7 +18,7 @@ export default function Sidebar({ onProductsClick }) {
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
-        justify: 'space-between'
+        justifyContent: 'space-between'
       }}
     >
       {/* Botão para Expandir / Recolher */}
@@ -49,7 +49,7 @@ export default function Sidebar({ onProductsClick }) {
 
       <div>
         {/* Marca / Logo */}
-        <div className="sidebar-brand" style={{ padding: '16px', overflow: 'hidden', whitespace: 'nowrap' }}>
+        <div className="sidebar-brand" style={{ padding: '16px', overflow: 'hidden', whiteSpace: 'nowrap' }}>
           <span>♦</span> {!isCollapsed && 'TaskFlow'}
         </div>
 
@@ -78,6 +78,15 @@ export default function Sidebar({ onProductsClick }) {
             title={isCollapsed ? "Usuários" : ""}
           >
             👥 {!isCollapsed && ' Usuários'}
+          </NavLink>
+
+          {/* 💰 Módulo Financeiro Adicionado Aqui */}
+          <NavLink 
+            to="/finance" 
+            className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
+            title={isCollapsed ? "Financeiro" : ""}
+          >
+            💰 {!isCollapsed && ' Financeiro'}
           </NavLink>
 
           <NavLink 
