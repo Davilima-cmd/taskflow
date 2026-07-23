@@ -48,14 +48,14 @@ app.use(cors({
   credentials: true 
 }));
 
-// 🚨 CORREÇÃO 1: Aumento do limite para aceitar upload de fotos (Base64) de até 50MB
+// 🚨 CORREÇÃO 1: Aumento do limite para aceitar envio de fotos (Base64) de até 50MB
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 app.use(sessionMiddleware);
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
-// Servir os arquivos estáticos do React no Web Service
+// Servir os ficheiros estáticos do React
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
 // Uso das rotas obrigatórias
@@ -63,13 +63,13 @@ app.use('/api/auth', authRoutes);
 app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
 
-// 🚨 CORREÇÃO 2: Registro direto da rota /api/products para bater com o novo módulo
-app.use('/api/products', productsRouter); 
+// 🚨 CORREÇÃO 2: Registo correto da rota /api/products
+app.use('/api/products', productsRouter);
 app.use('/api/board/products', productsRouter); // Mantido por compatibilidade
 
 app.use('/api/users', userRoutes);
 
-// Uso das rotas opcionais (se os arquivos existirem)
+// Uso das rotas opcionais
 if (financeRoutes) app.use('/api/finance', financeRoutes);
 
 // Qualquer outra rota entrega o index.html do React (SPA)
@@ -91,7 +91,7 @@ io.on('connection', (socket) => {
     socket.join(channel);
   });
 
-  // 🚨 CORREÇÃO 3: Suporte a fotos/arquivos no Chat em tempo real
+  // 🚨 CORREÇÃO 3: Suporte a envio de fotos/ficheiros no Chat
   socket.on('chat:message', async ({ channel, content, file }) => {
     const user = session.user;
     if (!user || (!content && !file)) return;
@@ -100,7 +100,6 @@ io.on('connection', (socket) => {
     const textContent = content ? content.trim() : '';
 
     try {
-      // Nota: Certifique-se de que a tabela 'messages' possui a coluna 'file' ou armazene adequadamente
       let insertedId = Date.now();
 
       try {
@@ -112,14 +111,14 @@ io.on('connection', (socket) => {
         const res = await db.query(insertQuery, [targetChannel, user.id, textContent]);
         insertedId = res.rows[0].id;
       } catch (dbErr) {
-        console.warn('⚠️ Nota de banco de dados:', dbErr.message);
+        console.warn('⚠️ Nota da base de dados:', dbErr.message);
       }
 
       const message = {
         id: insertedId,
         channel: targetChannel,
         content: textContent,
-        file: file || null, // Transmite a foto/arquivo anexado
+        file: file || null,
         user_id: user.id,
         user_name: user.name,
         user_color: user.color,
@@ -155,5 +154,5 @@ app.get('/api/chat/:channel/history', async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Red'elicias server rodando com sucesso na porta ${PORT}!`);
+  console.log(`Red'elicias server a rodar com sucesso na porta ${PORT}!`);
 });
