@@ -48,7 +48,7 @@ app.use(cors({
   credentials: true 
 }));
 
-// 🚨 CORREÇÃO 1: Aumento do limite para aceitar envio de fotos (Base64) de até 50MB
+// Aumento do limite para aceitar envio de fotos (Base64) de até 50MB
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -63,7 +63,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
 
-// 🚨 CORREÇÃO 2: Registo correto da rota /api/products
+// Registo correto da rota /api/products
 app.use('/api/products', productsRouter);
 app.use('/api/board/products', productsRouter); // Mantido por compatibilidade
 
@@ -91,7 +91,7 @@ io.on('connection', (socket) => {
     socket.join(channel);
   });
 
-  // 🚨 CORREÇÃO 3: Suporte a envio de fotos/ficheiros no Chat
+  // Suporte a envio de fotos/ficheiros no Chat
   socket.on('chat:message', async ({ channel, content, file }) => {
     const user = session.user;
     if (!user || (!content && !file)) return;
@@ -128,6 +128,26 @@ io.on('connection', (socket) => {
       io.to(targetChannel).emit('chat:message', message);
     } catch (err) {
       console.error('❌ Erro ao processar mensagem no chat:', err);
+    }
+  });
+
+  // 🗑️ Exclusão de mensagens em tempo real
+  socket.on('chat:delete', async ({ id, channel }) => {
+    const user = session.user;
+    if (!user || !id) return;
+
+    try {
+      try {
+        const deleteQuery = `DELETE FROM messages WHERE id = $1 AND user_id = $2`;
+        await db.query(deleteQuery, [id, user.id]);
+      } catch (dbErr) {
+        console.warn('⚠️ Nota ao deletar do banco:', dbErr.message);
+      }
+
+      // Notifica todos na sala que a mensagem foi removida
+      io.to(channel || 'geral').emit('chat:deleted', { id });
+    } catch (err) {
+      console.error('❌ Erro ao deletar mensagem:', err);
     }
   });
 });
