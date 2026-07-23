@@ -1,3 +1,4 @@
+// TaskFlow Sidebar Component - v1.0.1
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
