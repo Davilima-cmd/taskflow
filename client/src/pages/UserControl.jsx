@@ -16,7 +16,7 @@ export default function UserControl() {
       setUsers(res.data);
     } catch (err) {
       console.error('Erro ao buscar usuários:', err);
-    } finally {
+    } fontally {
       setLoading(false);
     }
   };
@@ -81,6 +81,32 @@ export default function UserControl() {
     (user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
+  // Função utilitária para formatar a data limite de exibição
+  const formatDateLimit = (limitDate) => {
+    if (!limitDate) return '31/12/2999';
+    try {
+      const dateStr = String(limitDate).split('T')[0];
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      }
+      return '31/12/2999';
+    } catch {
+      return '31/12/2999';
+    }
+  };
+
+  // Função utilitária para formatar a data/hora de última atualização
+  const formatDateTime = (dateVal) => {
+    if (!dateVal) return '-';
+    try {
+      const d = new Date(dateVal);
+      return isNaN(d.getTime()) ? '-' : d.toLocaleString('pt-BR');
+    } catch {
+      return '-';
+    }
+  };
+
   return (
     <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans">
       
@@ -103,7 +129,7 @@ export default function UserControl() {
           <input 
             type="text" 
             placeholder="Pesquise pelo nome ou email do usuário..."
-            className="w-full bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 placeholder-slate-500"
+            className="w-full bg-slate-900 border border-slate-800 rounded px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 placeholder-slate-500 text-slate-100"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
           />
@@ -165,10 +191,10 @@ export default function UserControl() {
                       </button>
                     </td>
                     <td className="py-3.5 px-4 text-slate-300 font-mono text-xs">
-                      {user.limit_date ? user.limit_date.split('T')[0].split('-').reverse().join('/') : '31/12/2999'}
+                      {formatDateLimit(user.limit_date)}
                     </td>
                     <td className="py-3.5 px-4 text-slate-400 font-mono text-xs">
-                      {new Date(user.updated_at || user.created_at).toLocaleString('pt-BR')}
+                      {formatDateTime(user.updated_at || user.created_at)}
                     </td>
                     <td className="py-3.5 px-4 text-center space-x-2">
                       <button 
