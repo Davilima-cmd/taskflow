@@ -7,8 +7,19 @@ const db = require('../db');
 router.get('/', async (req, res) => {
   try {
     const result = await db.query(`
-      SELECT id, name, email, color, is_admin, role, is_suspended, limit_date, created_at, updated_at 
-      FROM users ORDER BY id ASC
+      SELECT 
+        id, 
+        name, 
+        email, 
+        color, 
+        COALESCE(is_admin, FALSE) as is_admin, 
+        COALESCE(role, CASE WHEN is_admin = TRUE THEN 'ADMIN' ELSE 'VENDEDOR' END) as role, 
+        COALESCE(is_suspended, FALSE) as is_suspended, 
+        limit_date, 
+        created_at, 
+        updated_at 
+      FROM users 
+      ORDER BY id ASC
     `);
     res.json(result.rows);
   } catch (err) {
@@ -19,7 +30,8 @@ router.get('/', async (req, res) => {
 
 // 2. Criar novo usuário via Painel
 router.post('/', async (req, res) => {
-  const { name, email, password, role, limitDate } = req.body;
+  const { name, email, password, role, limitDate, limit_date } = req.body;
+  const finalLimitDate = limitDate || limit_date || '2999-12-31';
 
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Nome, email e senha são obrigatórios.' });
@@ -42,7 +54,7 @@ router.post('/', async (req, res) => {
       `INSERT INTO users (name, email, password_hash, role, is_admin, limit_date) 
        VALUES ($1, $2, $3, $4, $5, $6) 
        RETURNING id, name, email, role, is_admin, is_suspended, limit_date, created_at`,
-      [name.toUpperCase(), email, passwordHash, userRole, isAdmin, limitDate || '2999-12-31']
+      [name.toUpperCase(), email, passwordHash, userRole, isAdmin, finalLimitDate]
     );
 
     res.status(201).json(result.rows[0]);
@@ -55,7 +67,8 @@ router.post('/', async (req, res) => {
 // 3. Editar usuário e/ou redefinir senha
 router.put('/:id', async (req, res) => {
   const { id } = req.params;
-  const { name, email, role, password, limitDate } = req.body;
+  const { name, email, role, password, limitDate, limit_date } = req.body;
+  const finalLimitDate = limitDate || limit_date || '2999-12-31';
 
   try {
     const userRole = role || 'VENDEDOR';
@@ -71,7 +84,7 @@ router.put('/:id', async (req, res) => {
          SET name = $1, email = $2, role = $3, is_admin = $4, password_hash = $5, limit_date = $6, updated_at = CURRENT_TIMESTAMP 
          WHERE id = $7 
          RETURNING id, name, email, role, is_admin, is_suspended, limit_date, updated_at`,
-        [name.toUpperCase(), email, userRole, isAdmin, passwordHash, limitDate || '2999-12-31', id]
+        [name.toUpperCase(), email, userRole, isAdmin, passwordHash, finalLimitDate, id]
       );
 
       if (result.rows.length === 0) return res.status(404).json({ error: 'Usuário não encontrado.' });
@@ -83,7 +96,7 @@ router.put('/:id', async (req, res) => {
          SET name = $1, email = $2, role = $3, is_admin = $4, limit_date = $5, updated_at = CURRENT_TIMESTAMP 
          WHERE id = $6 
          RETURNING id, name, email, role, is_admin, is_suspended, limit_date, updated_at`,
-        [name.toUpperCase(), email, userRole, isAdmin, limitDate || '2999-12-31', id]
+        [name.toUpperCase(), email, userRole, isAdmin, finalLimitDate, id]
       );
 
       if (result.rows.length === 0) return res.status(404).json({ error: 'Usuário não encontrado.' });
