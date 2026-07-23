@@ -1,8 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useState } from 'react'; // Importamos o useState
-import { AuthProvider, useContext, useAuth } from './context/AuthContext.jsx';
+import { useState } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx'; // Removido useContext daqui
 import Sidebar from './components/Sidebar.jsx';
-import ProductsModal from './components/ProductsModal.jsx'; // Importamos o novo Modal
+import ProductsModal from './components/ProductsModal.jsx';
 import Login from './pages/Login.jsx';
 import Board from './pages/Board.jsx';
 import Tasks from './pages/Tasks.jsx';
@@ -10,10 +10,10 @@ import Docs from './pages/Docs.jsx';
 import Chat from './pages/Chat.jsx';
 import Settings from './pages/Settings';
 import Finance from './pages/Finance';
+import UserControl from './pages/UserControl'; // Adicionado para a rota de usuários
 
 function Shell() {
   const { user, loading } = useAuth();
-  // Estado para controlar a exibição do Modal de Produtos
   const [showProductsModal, setShowProductsModal] = useState(false);
 
   if (loading) return null;
@@ -21,7 +21,6 @@ function Shell() {
 
   return (
     <div className="app-shell">
-      {/* Passamos a prop onProductsClick para a Sidebar */}
       <Sidebar onProductsClick={() => setShowProductsModal(true)} />
       
       <main className="main">
@@ -30,13 +29,13 @@ function Shell() {
           <Route path="/tasks" element={<Tasks />} />
           <Route path="/docs" element={<Docs />} />
           <Route path="/chat" element={<Chat />} />
-          <Route path="*" element={<Navigate to="/" />} />
+          <Route path="/users" element={<UserControl />} /> {/* Rota de Usuários adicionada */}
           <Route path="/finance" element={<Finance />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>
 
-      {/* Renderizamos o modal se showProductsModal for true */}
       {showProductsModal && (
         <ProductsModal onClose={() => setShowProductsModal(false)} />
       )}
