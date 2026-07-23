@@ -7,11 +7,12 @@ const path = require('path');
 
 const db = require('./db');
 
-// Importações de rotas com tratamento de arquivo inexistente
+// Importações de rotas
 const authRoutes = require('./routes/auth');
 const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
 const productsRouter = require('./routes/products');
+const userRoutes = require('./routes/user'); // 👈 Corrigido de 'users' para 'user'
 
 // Função auxiliar para carregar rotas opcionais com segurança
 const safeRequire = (routePath) => {
@@ -23,7 +24,6 @@ const safeRequire = (routePath) => {
   }
 };
 
-const usersRoutes = safeRequire('./routes/users');
 const financeRoutes = safeRequire('./routes/finance');
 
 const app = express();
@@ -51,15 +51,27 @@ app.use(express.json());
 app.use(sessionMiddleware);
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 
+// Servir os arquivos estáticos do React no Web Service
+app.use(express.static(path.join(__dirname, '../client/dist')));
+
 // Uso das rotas obrigatórias
 app.use('/api/auth', authRoutes);
 app.use('/api/board', boardRoutes);
 app.use('/api/docs', docsRoutes);
 app.use('/api/board/products', productsRouter);
+app.use('/api/users', userRoutes); // 👈 Rota registrada explicitamente
 
 // Uso das rotas opcionais (se os arquivos existirem)
-if (usersRoutes) app.use('/api/users', usersRoutes);
 if (financeRoutes) app.use('/api/finance', financeRoutes);
+
+// Qualquer outra rota entrega o index.html do React (SPA)
+app.get('*', (req, res) => {
+  if (!req.path.startsWith('/api')) {
+    res.sendFile(path.join(__dirname, '../client/dist/index.html'), (err) => {
+      if (err) res.status(404).send('Build do React não encontrado.');
+    });
+  }
+});
 
 // Compartilha a sessão do Express com o Socket.io
 io.engine.use(sessionMiddleware);
