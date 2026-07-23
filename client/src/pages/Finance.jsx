@@ -26,8 +26,8 @@ export default function Finance() {
 
   if (loading) {
     return (
-      <div className="p-6 bg-slate-950 min-h-screen text-slate-400 flex items-center justify-center font-sans">
-        Carregando dados financeiros...
+      <div style={{ padding: '32px', textAlign: 'center', color: 'var(--ink-soft)' }}>
+        Carregando dados financeiros do Red'elicias...
       </div>
     );
   }
@@ -47,89 +47,140 @@ export default function Finance() {
   const ticketMedio = pedidos > 0 ? (faturamento / pedidos).toFixed(2) : '0.00';
 
   return (
-    <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans">
+    <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
       
       {/* Cabeçalho */}
-      <div className="flex justify-between items-center border-b border-slate-800 pb-4 mb-6">
+      <div className="page-header">
         <div>
-          <h1 className="text-xl font-bold text-indigo-400">PAINEL FINANCEIRO</h1>
-          <p className="text-xs text-slate-500">Visão geral das vendas e faturamento</p>
+          <h1 className="page-title">💰 Painel Financeiro</h1>
+          <p className="page-subtitle">Visão geral de faturamento, recebimentos e caixa do Red'elicias</p>
         </div>
         <button 
           onClick={fetchFinanceData}
-          className="bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 px-3 py-2 rounded transition border border-slate-700"
+          className="btn-ghost"
+          style={{ padding: '8px 14px', fontSize: '13px' }}
         >
           🔄 Atualizar
         </button>
       </div>
 
       {error && (
-        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 text-amber-400 rounded-xl text-xs">
-          ⚠️ Não foi possível carregar os dados financeiros do servidor (Rota backend indisponível ou em construção).
+        <div style={{
+          marginBottom: '24px',
+          padding: '14px 18px',
+          background: 'rgba(245, 158, 11, 0.15)',
+          border: '1px solid rgba(245, 158, 11, 0.35)',
+          color: '#fbbf24',
+          borderRadius: 'var(--radius)',
+          fontSize: '13px'
+        }}>
+          ⚠️ Não foi possível carregar os dados financeiros em tempo real do servidor.
         </div>
       )}
 
-      {/* Cards de Métricas Principais */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+      {/* Cards de Métricas Principais em Liquid Glass */}
+      <div style={{ 
+        display: 'grid', 
+        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
+        gap: '16px', 
+        marginBottom: '28px' 
+      }}>
         
-        <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl shadow-lg">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Faturamento Total</span>
-          <div className="text-2xl font-bold text-indigo-400 mt-2">
+        {/* Faturamento Total */}
+        <div className="card" style={{ padding: '20px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-soft)' }}>
+            Faturamento Total
+          </span>
+          <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--accent)', marginTop: '6px' }}>
             R$ {Number(summary.faturamento_total || 0).toFixed(2)}
           </div>
-          <div className="text-xs text-slate-500 mt-1">{summary.total_pedidos || 0} pedidos no total</div>
+          <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '4px' }}>
+            {summary.total_pedidos || 0} pedidos no total
+          </div>
         </div>
 
-        <div className="bg-slate-900 border border-emerald-500/20 p-5 rounded-xl shadow-lg">
-          <span className="text-xs font-semibold text-emerald-500 uppercase tracking-wider">Total Recebido (Pago)</span>
-          <div className="text-2xl font-bold text-emerald-400 mt-2">
+        {/* Total Recebido (Pago) */}
+        <div className="card" style={{ 
+          padding: '20px', 
+          borderColor: 'rgba(16, 185, 129, 0.3)',
+          background: 'radial-gradient(100% 100% at 0% 0%, rgba(16, 185, 129, 0.08) 0%, rgba(15, 23, 42, 0.4) 100%)'
+        }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#34d399' }}>
+            Total Recebido (Pago)
+          </span>
+          <div style={{ fontSize: '26px', fontWeight: 800, color: '#34d399', marginTop: '6px' }}>
             R$ {Number(summary.total_pago || 0).toFixed(2)}
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-amber-500/20 p-5 rounded-xl shadow-lg">
-          <span className="text-xs font-semibold text-amber-500 uppercase tracking-wider">A Receber (Pendente)</span>
-          <div className="text-2xl font-bold text-amber-400 mt-2">
+        {/* A Receber (Pendente) */}
+        <div className="card" style={{ 
+          padding: '20px', 
+          borderColor: 'rgba(245, 158, 11, 0.3)',
+          background: 'radial-gradient(100% 100% at 0% 0%, rgba(245, 158, 11, 0.08) 0%, rgba(15, 23, 42, 0.4) 100%)'
+        }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#fbbf24' }}>
+            A Receber (Pendente)
+          </span>
+          <div style={{ fontSize: '26px', fontWeight: 800, color: '#fbbf24', marginTop: '6px' }}>
             R$ {Number(summary.total_pendente || 0).toFixed(2)}
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 p-5 rounded-xl shadow-lg">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ticket Médio</span>
-          <div className="text-2xl font-bold text-slate-200 mt-2">
+        {/* Ticket Médio */}
+        <div className="card" style={{ padding: '20px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-soft)' }}>
+            Ticket Médio
+          </span>
+          <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--ink)', marginTop: '6px' }}>
             R$ {ticketMedio}
           </div>
         </div>
 
       </div>
 
-      {/* Tabela de Formas de Pagamento */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl max-w-2xl">
-        <div className="p-4 border-b border-slate-800 bg-slate-900/50">
-          <h2 className="text-sm font-semibold text-slate-300">Vendas por Forma de Pagamento</h2>
+      {/* Tabela de Formas de Pagamento em Liquid Glass */}
+      <div className="card" style={{ maxWidth: '680px', padding: 0, overflow: 'hidden' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--glass-border)', background: 'rgba(255, 255, 255, 0.02)' }}>
+          <h2 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--ink)', margin: 0 }}>Vendas por Forma de Pagamento</h2>
         </div>
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="border-b border-slate-800 text-slate-500 text-xs font-semibold uppercase">
-              <th className="py-3 px-4">Método</th>
-              <th className="py-3 px-4">Qtd. Pedidos</th>
-              <th className="py-3 px-4 text-right">Total Acumulado</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800 text-sm">
-            {paymentMethods.length === 0 ? (
-              <tr><td colSpan="3" className="p-4 text-center text-slate-500">Nenhum dado registrado.</td></tr>
-            ) : paymentMethods.map((pm, idx) => (
-              <tr key={idx} className="hover:bg-slate-800/30 transition">
-                <td className="py-3 px-4 font-medium text-slate-200">{pm.metodo}</td>
-                <td className="py-3 px-4 text-slate-400">{pm.qtd}</td>
-                <td className="py-3 px-4 text-right font-mono text-emerald-400 font-semibold">
-                  R$ {Number(pm.total || 0).toFixed(2)}
-                </td>
+
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+            <thead>
+              <tr style={{ 
+                borderBottom: '1px solid var(--glass-border)', 
+                color: 'var(--ink-soft)', 
+                fontSize: '11px', 
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em' 
+              }}>
+                <th style={{ padding: '14px 20px' }}>Método</th>
+                <th style={{ padding: '14px 20px' }}>Qtd. Pedidos</th>
+                <th style={{ padding: '14px 20px', textAlign: 'right' }}>Total Acumulado</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody style={{ fontSize: '13.5px' }}>
+              {paymentMethods.length === 0 ? (
+                <tr>
+                  <td colSpan="3" style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-soft)' }}>
+                    Nenhum dado registrado.
+                  </td>
+                </tr>
+              ) : (
+                paymentMethods.map((pm, idx) => (
+                  <tr key={idx} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+                    <td style={{ padding: '14px 20px', fontWeight: 600, color: 'var(--ink)' }}>{pm.metodo}</td>
+                    <td style={{ padding: '14px 20px', color: 'var(--ink-soft)' }}>{pm.qtd}</td>
+                    <td style={{ padding: '14px 20px', textAlign: 'right', fontFamily: 'monospace', color: '#34d399', fontWeight: 700 }}>
+                      R$ {Number(pm.total || 0).toFixed(2)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
     </div>
