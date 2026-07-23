@@ -1,6 +1,6 @@
-// TaskFlow App - Atualizacao de rotas e modulos
+// Red'elicias App - Atualização de marca e rotas (Liquid Glass)
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import ProductsModal from './components/ProductsModal.jsx';
@@ -16,6 +16,11 @@ import UserControl from './pages/UserControl';
 function Shell() {
   const { user, loading } = useAuth();
   const [showProductsModal, setShowProductsModal] = useState(false);
+
+  // Atualiza o título da aba do navegador para Red'elicias
+  useEffect(() => {
+    document.title = "Red'elicias — Gestão Inteligente";
+  }, []);
 
   if (loading) return null;
   if (!user) return <Login />;
