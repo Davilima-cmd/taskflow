@@ -12,11 +12,20 @@ export default function UserControl() {
   // 1. Busca os usuários do banco ao carregar a página
   const fetchUsers = async () => {
     try {
+      setLoading(true);
       const res = await axios.get('/api/users');
-      setUsers(res.data);
+      console.log('Dados do backend:', res.data);
+
+      if (Array.isArray(res.data)) {
+        setUsers(res.data);
+      } else if (res.data && Array.isArray(res.data.users)) {
+        setUsers(res.data.users);
+      } else {
+        setUsers([]);
+      }
     } catch (err) {
       console.error('Erro ao buscar usuários:', err);
-    } fontally {
+    } finally {
       setLoading(false);
     }
   };
@@ -25,19 +34,16 @@ export default function UserControl() {
     fetchUsers();
   }, []);
 
-  // Abre o modal para novo cadastro
   const handleOpenCreateModal = () => {
     setEditingUser(null);
     setIsModalOpen(true);
   };
 
-  // Abre o modal para editar/redefinir senha
   const handleOpenEditModal = (user) => {
     setEditingUser(user);
     setIsModalOpen(true);
   };
 
-  // 2. Envia o usuário cadastrado ou editado para o servidor
   const handleSaveUser = async (userData) => {
     try {
       if (editingUser) {
@@ -47,13 +53,12 @@ export default function UserControl() {
       }
       setIsModalOpen(false);
       setEditingUser(null);
-      fetchUsers(); // Recarrega a tabela com os dados atualizados do banco
+      fetchUsers();
     } catch (err) {
       alert(err.response?.data?.error || 'Erro ao salvar usuário no servidor.');
     }
   };
 
-  // 3. Exclui o usuário do banco
   const handleDeleteUser = async (id, name) => {
     if (!window.confirm(`Tem certeza que deseja excluir permanentemente o usuário "${name}"?`)) {
       return;
@@ -66,22 +71,24 @@ export default function UserControl() {
     }
   };
 
-  // 4. Alterna o status (Desativado / Ativo) direto no banco
   const toggleSuspended = async (id) => {
     try {
       await axios.patch(`/api/users/${id}/toggle-status`);
-      fetchUsers(); // Recarrega para mostrar o status atualizado
+      fetchUsers();
     } catch (err) {
       alert('Erro ao alterar status do usuário.');
     }
   };
 
-  const filteredUsers = users.filter(user => 
-    (user.name && user.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (user.email && user.email.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const filteredUsers = users.filter(user => {
+    if (!user) return false;
+    const name = user.name ? String(user.name).toLowerCase() : '';
+    const email = user.email ? String(user.email).toLowerCase() : '';
+    const search = searchTerm.toLowerCase().trim();
 
-  // Função utilitária para formatar a data limite de exibição
+    return name.includes(search) || email.includes(search);
+  });
+
   const formatDateLimit = (limitDate) => {
     if (!limitDate) return '31/12/2999';
     try {
@@ -96,7 +103,6 @@ export default function UserControl() {
     }
   };
 
-  // Função utilitária para formatar a data/hora de última atualização
   const formatDateTime = (dateVal) => {
     if (!dateVal) return '-';
     try {
@@ -110,13 +116,13 @@ export default function UserControl() {
   return (
     <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans">
       
-      {/* Abas Superiores Modulares */}
+      {/* Abas Superiores */}
       <div className="flex space-x-6 border-b border-slate-800 mb-6 text-xs font-semibold tracking-wider text-slate-400">
         <button className="pb-3 border-b-2 border-indigo-500 text-indigo-400">USUÁRIOS E PERMISSÕES</button>
         <button className="pb-3 hover:text-slate-200 transition">CONFIGURAÇÕES</button>
       </div>
 
-      {/* Ferramentas de Controle */}
+      {/* Ferramentas */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <button 
           onClick={handleOpenCreateModal}
@@ -136,7 +142,7 @@ export default function UserControl() {
         </div>
       </div>
 
-      {/* Tabela Principal Grid */}
+      {/* Tabela Principal */}
       <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-x-auto shadow-xl">
         <table className="w-full text-left border-collapse min-w-[800px]">
           <thead>
@@ -200,14 +206,12 @@ export default function UserControl() {
                       <button 
                         onClick={() => handleOpenEditModal(user)}
                         className="text-xs bg-slate-800 hover:bg-slate-700 text-indigo-400 px-2.5 py-1 rounded border border-slate-700 transition"
-                        title="Editar usuário e senha"
                       >
                         ✏️ Editar
                       </button>
                       <button 
                         onClick={() => handleDeleteUser(user.id, user.name)}
                         className="text-xs bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 px-2.5 py-1 rounded border border-rose-800/40 transition"
-                        title="Excluir usuário"
                       >
                         🗑️ Excluir
                       </button>
@@ -220,7 +224,6 @@ export default function UserControl() {
         </table>
       </div>
 
-      {/* Modal para Cadastro e Edição de Usuário */}
       <UserModal 
         isOpen={isModalOpen}
         onClose={() => {
