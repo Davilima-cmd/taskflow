@@ -6,6 +6,35 @@ const router = express.Router();
 router.use(requireAuth);
 
 /* ==========================================
+   📦 FUNÇÃO DE BAIXA AUTOMÁTICA DE ESTOQUE
+   ========================================== */
+async function deductStockForProduct(productId, quantity = 1) {
+  try {
+    // 1. Busca os insumos da Ficha Técnica do produto
+    const recipeQuery = `
+      SELECT ingredient_id, quantity 
+      FROM product_ingredients 
+      WHERE product_id = $1
+    `;
+    const recipeRes = await db.query(recipeQuery, [productId]);
+
+    // 2. Para cada ingrediente, desconta a quantidade multiplicada pela quantidade do pedido
+    for (const item of recipeRes.rows) {
+      const totalDeduction = Number(item.quantity) * Number(quantity);
+      
+      const updateStockQuery = `
+        UPDATE ingredients 
+        SET stock_quantity = GREATEST(0, stock_quantity - $1) 
+        WHERE id = $2
+      `;
+      await db.query(updateStockQuery, [totalDeduction, item.ingredient_id]);
+    }
+  } catch (err) {
+    console.error(`❌ Erro ao abater estoque para o produto ID ${productId}:`, err);
+  }
+}
+
+/* ==========================================
    📦 ROTAS DE GERENCIAMENTO DE PRODUTOS
    ========================================== */
 
@@ -154,7 +183,7 @@ router.post('/tasks', async (req, res) => {
   const { 
     column_id, title, description, priority, due_date, assignee_id,
     cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
-    valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor
+    valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
   } = req.body;
   
   if (!column_id || !title) return res.status(400).json({ error: 'Coluna e título são obrigatórios.' });
@@ -172,15 +201,15 @@ router.post('/tasks', async (req, res) => {
       INSERT INTO tasks (
         board_id, column_id, title, description, priority, due_date, assignee_id, position,
         cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
-        valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
       RETURNING id
     `;
 
     const result = await db.query(insertQuery, [
       board_id, column_id, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1,
       cliente || '', sabor || 'Outro', tamanho || '', tipo_casca || 'Preto', Number(qtd_casca) || 1, Number(quantidade) || 1,
-      parseFloat(valor_unitario) || 0.0, parseFloat(valor_total) || 0.0, status_pagamento || 'Pendente', forma_pagamento || '', vendedor || ''
+      parseFloat(valor_unitario) || 0.0, parseFloat(valor_total) || 0.0, status_pagamento || 'Pendente', forma_pagamento || '', vendedor || '', product_id || null
     ]);
     const newTaskId = result.rows[0].id;
 
@@ -201,7 +230,7 @@ router.put('/tasks/:id', async (req, res) => {
   const { 
     title, description, priority, due_date, assignee_id,
     cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
-    valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor
+    valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
   } = req.body;
 
   try {
@@ -221,8 +250,8 @@ router.put('/tasks/:id', async (req, res) => {
       UPDATE tasks SET 
         title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5,
         cliente = $6, sabor = $7, tamanho = $8, tipo_casca = $9, qtd_casca = $10, quantidade = $11,
-        valor_unitario = $12, valor_total = $13, status_pagamento = $14, forma_pagamento = $15, vendedor = $16
-      WHERE id = $17
+        valor_unitario = $12, valor_total = $13, status_pagamento = $14, forma_pagamento = $15, vendedor = $16, product_id = $17
+      WHERE id = $18
     `;
 
     await db.query(updateQuery, [
@@ -242,6 +271,7 @@ router.put('/tasks/:id', async (req, res) => {
       status_pagamento ?? task.status_pagamento,
       forma_pagamento ?? task.forma_pagamento,
       vendedor ?? task.vendedor,
+      product_id ?? task.product_id,
       req.params.id
     ]);
 
@@ -259,7 +289,7 @@ router.put('/tasks/:id', async (req, res) => {
   }
 });
 
-// MOVER TAREFA (DRAG AND DROP)
+// MOVER TAREFA (DRAG AND DROP) + BAIXA NO ESTOQUE AO CONCLUIR
 router.put('/tasks/:id/move', async (req, res) => {
   const { column_id, position } = req.body;
 
@@ -268,9 +298,10 @@ router.put('/tasks/:id/move', async (req, res) => {
   }
 
   try {
-    const taskCheck = await db.query('SELECT column_id FROM tasks WHERE id = $1', [req.params.id]);
+    const taskCheck = await db.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
-    const oldColumnId = taskCheck.rows[0].column_id;
+    const task = taskCheck.rows[0];
+    const oldColumnId = task.column_id;
 
     let newPosition = position;
     if (newPosition === undefined || newPosition === null) {
@@ -283,10 +314,17 @@ router.put('/tasks/:id/move', async (req, res) => {
     if (oldColumnId !== column_id) {
       const colCheck = await db.query('SELECT name FROM columns WHERE id = $1', [column_id]);
       const columnName = colCheck.rows[0]?.name || 'Nova Coluna';
+      
       await db.query(
         'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
         [req.params.id, req.session.user.id, `moveu o card para "${columnName}"`]
       );
+
+      // 🚨 Se movido para coluna "Concluído" ou "Entregue" (insensível a maiúsculas), realiza a baixa de estoque
+      const isConcluded = ['concluido', 'concluído', 'entregue', 'pronto', 'done'].includes(columnName.toLowerCase().trim());
+      if (isConcluded && task.product_id) {
+        await deductStockForProduct(task.product_id, task.quantidade || 1);
+      }
     }
 
     return res.json({ ok: true });
