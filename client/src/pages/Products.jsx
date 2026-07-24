@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import RecipeModal from '../components/RecipeModal'; // Modal de Ficha Técnica / Receita
 
 export default function Products() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   
+  // Estado para Ficha Técnica
+  const [showRecipeModal, setShowRecipeModal] = useState(null);
+
   // Estado para criação/edição de produto
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -55,7 +59,7 @@ export default function Products() {
       setName(prod.name || '');
       setCategory(prod.category || '');
       setPrice(prod.price || '');
-      setImage(prod.image || '');
+      setImage(prod.image || prod.image_url || '');
     } else {
       setEditingProduct(null);
       setName('');
@@ -235,85 +239,113 @@ export default function Products() {
                 </td>
               </tr>
             ) : (
-              filteredProducts.map((p) => (
-                <tr key={p.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                  {/* Foto do Produto */}
-                  <td style={{ padding: '12px 16px' }}>
-                    {p.image ? (
-                      <img 
-                        src={p.image} 
-                        alt={p.name} 
-                        style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--glass-border)' }} 
-                      />
-                    ) : (
-                      <div style={{ 
-                        width: '42px', 
-                        height: '42px', 
-                        borderRadius: '8px', 
-                        background: 'rgba(255,255,255,0.05)', 
-                        display: 'flex', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        fontSize: '18px'
+              filteredProducts.map((p) => {
+                const imgUrl = p.image || p.image_url;
+                return (
+                  <tr key={p.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+                    {/* Foto do Produto */}
+                    <td style={{ padding: '12px 16px' }}>
+                      {imgUrl ? (
+                        <img 
+                          src={imgUrl} 
+                          alt={p.name} 
+                          style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--glass-border)' }} 
+                        />
+                      ) : (
+                        <div style={{ 
+                          width: '42px', 
+                          height: '42px', 
+                          borderRadius: '8px', 
+                          background: 'rgba(255,255,255,0.05)', 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          justifyContent: 'center',
+                          fontSize: '18px'
+                        }}>
+                          🍰
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Nome */}
+                    <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--ink)' }}>
+                      {p.name}
+                    </td>
+
+                    {/* Categoria */}
+                    <td style={{ padding: '12px 16px' }}>
+                      <span style={{
+                        padding: '4px 10px',
+                        borderRadius: '8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        background: 'rgba(255, 255, 255, 0.06)',
+                        color: 'var(--ink-soft)',
+                        border: '1px solid var(--glass-border)'
                       }}>
-                        🍰
+                        {p.category || 'Geral'}
+                      </span>
+                    </td>
+
+                    {/* Preço */}
+                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#34d399' }}>
+                      R$ {Number(p.price || 0).toFixed(2)}
+                    </td>
+
+                    {/* Ações */}
+                    <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                        {/* Botão de Ficha Técnica */}
+                        <button 
+                          onClick={() => setShowRecipeModal(p)} 
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            borderRadius: 'var(--radius)',
+                            border: '1px solid rgba(244, 63, 94, 0.4)',
+                            background: 'rgba(244, 63, 94, 0.15)',
+                            color: '#fda4af',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          📖 Ficha Técnica
+                        </button>
+
+                        <button onClick={() => handleOpenForm(p)} className="btn-ghost" style={{ padding: '5px 10px', fontSize: '12px' }}>
+                          ✏️ Editar
+                        </button>
+                        
+                        <button 
+                          onClick={() => handleDelete(p.id, p.name)}
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            borderRadius: 'var(--radius)',
+                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                            background: 'rgba(239, 68, 68, 0.15)',
+                            color: '#fca5a5',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          🗑️ Excluir
+                        </button>
                       </div>
-                    )}
-                  </td>
-
-                  {/* Nome */}
-                  <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--ink)' }}>
-                    {p.name}
-                  </td>
-
-                  {/* Categoria */}
-                  <td style={{ padding: '12px 16px' }}>
-                    <span style={{
-                      padding: '4px 10px',
-                      borderRadius: '8px',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      background: 'rgba(255, 255, 255, 0.06)',
-                      color: 'var(--ink-soft)',
-                      border: '1px solid var(--glass-border)'
-                    }}>
-                      {p.category || 'Geral'}
-                    </span>
-                  </td>
-
-                  {/* Preço */}
-                  <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#34d399' }}>
-                    R$ {Number(p.price || 0).toFixed(2)}
-                  </td>
-
-                  {/* Ações */}
-                  <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                    <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                      <button onClick={() => handleOpenForm(p)} className="btn-ghost" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                        ✏️ Editar
-                      </button>
-                      <button 
-                        onClick={() => handleDelete(p.id, p.name)}
-                        style={{
-                          padding: '5px 10px',
-                          fontSize: '12px',
-                          borderRadius: 'var(--radius)',
-                          border: '1px solid rgba(239, 68, 68, 0.3)',
-                          background: 'rgba(239, 68, 68, 0.15)',
-                          color: '#fca5a5',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        🗑️ Excluir
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
       </div>
+
+      {/* MODAL FICHA TÉCNICA / RECEITA */}
+      {showRecipeModal && (
+        <RecipeModal 
+          product={showRecipeModal} 
+          onClose={() => setShowRecipeModal(null)} 
+        />
+      )}
     </div>
   );
 }
