@@ -58,19 +58,43 @@ app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 // Servir os ficheiros estáticos do React
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
-// Uso das rotas obrigatórias
+// 🛡️ Middlewares de Controle de Acesso (RBAC)
+const requireAuth = (req, res, next) => {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({ error: 'Sessão não encontrada. Faça login para continuar.' });
+  }
+  next();
+};
+
+const requireAdmin = (req, res, next) => {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
+  }
+
+  const u = req.session.user;
+  const isAdmin = u.is_admin || u.role === 'ADMIN' || u.role === 'admin';
+
+  if (!isAdmin) {
+    return res.status(403).json({ error: 'Acesso negado. Apenas administradores têm permissão para esta ação.' });
+  }
+
+  next();
+};
+
+// 📌 Rotas Públicas (Autenticação)
 app.use('/api/auth', authRoutes);
-app.use('/api/board', boardRoutes);
-app.use('/api/docs', docsRoutes);
 
-// Registo correto da rota /api/products
-app.use('/api/products', productsRouter);
-app.use('/api/board/products', productsRouter); // Mantido por compatibilidade
+// 📌 Rotas Protegidas (Exigem Login)
+app.use('/api/board', requireAuth, boardRoutes);
+app.use('/api/docs', requireAuth, docsRoutes);
+app.use('/api/products', requireAuth, productsRouter);
+app.use('/api/board/products', requireAuth, productsRouter);
+app.use('/api/users', requireAuth, userRoutes);
 
-app.use('/api/users', userRoutes);
-
-// Uso das rotas opcionais
-if (financeRoutes) app.use('/api/finance', financeRoutes);
+// 🚨 ROTA RESTRITA: Apenas ADMIN pode acessar o Financeiro
+if (financeRoutes) {
+  app.use('/api/finance', requireAuth, requireAdmin, financeRoutes);
+}
 
 // Qualquer outra rota entrega o index.html do React (SPA)
 app.get('*', (req, res) => {
@@ -152,9 +176,7 @@ io.on('connection', (socket) => {
   });
 });
 
-app.get('/api/chat/:channel/history', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Não autenticado.' });
-
+app.get('/api/chat/:channel/history', requireAuth, async (req, res) => {
   try {
     const historyQuery = `
       SELECT messages.*, users.name as user_name, users.color as user_color
