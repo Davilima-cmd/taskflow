@@ -1,4 +1,4 @@
-// Red'elicias App - Atualização de rotas com módulo de Produtos
+// Red'elicias App - Atualização de rotas com módulo de Produtos e Estoque
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
@@ -9,6 +9,7 @@ import Tasks from './pages/Tasks.jsx';
 import Docs from './pages/Docs.jsx';
 import Chat from './pages/Chat.jsx';
 import Products from './pages/Products.jsx';
+import Stock from './pages/Stock.jsx'; // 👈 Importação da nova página de Estoque
 import Settings from './pages/Settings';
 import Finance from './pages/Finance';
 import UserControl from './pages/UserControl';
@@ -35,6 +36,7 @@ function Shell() {
           <Route path="/docs" element={<Docs />} />
           <Route path="/chat" element={<Chat />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/stock" element={<Stock />} /> {/* 👈 Rota do Controle de Estoque */}
           <Route path="/users" element={<UserControl />} />
           <Route path="/finance" element={<Finance />} />
           <Route path="/settings" element={<Settings />} />
