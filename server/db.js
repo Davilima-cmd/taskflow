@@ -29,7 +29,7 @@ const db = {
 // Aplica migrações/correções automáticas para bancos que já existem
 const applyMigrations = async () => {
   try {
-    // 1. Garante que a tabela 'users' tenha as colunas necessárias se já existir
+    // 1. Garante colunas da tabela 'users'
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN DEFAULT FALSE;`);
@@ -37,23 +37,26 @@ const applyMigrations = async () => {
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'VENDEDOR';`);
 
-    // 2. Garante que a tabela 'tasks' tenha a coluna 'priority' se já existir
+    // Define o Admin principal (Se quiser, troque para seu e-mail)
+    await db.query(`UPDATE users SET role = 'ADMIN', is_admin = TRUE WHERE id = 1 OR role = 'admin';`);
+
+    // 2. Garante colunas da tabela 'tasks'
     await db.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';`);
 
-    // 3. Garante que a tabela 'products' tenha todas as colunas necessárias caso tenha sido criada em versão anterior
+    // 3. Garante colunas da tabela 'products'
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS cascas INTEGER DEFAULT 1;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
 
-    console.log('✓ Migrações de segurança, usuários e produtos aplicadas com sucesso.');
+    console.log('✓ Migrações de segurança, permissões ERP e produtos aplicadas com sucesso.');
   } catch (err) {
-    console.log('ℹ️ Tabelas ainda não inicializadas. Serão criadas pelo initDb().');
+    console.log('ℹ️ Nota de migração:', err.message);
   }
 };
 
-// Inicialização síncrona das tabelas no formato PostgreSQL nativo
+// Inicialização das tabelas
 const initDb = async () => {
   try {
     // 1. Tabela de Usuários
@@ -64,15 +67,16 @@ const initDb = async () => {
         email VARCHAR(255) UNIQUE NOT NULL,
         password_hash VARCHAR(255) NOT NULL,
         color VARCHAR(50) DEFAULT '#6366f1',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        role VARCHAR(50) DEFAULT 'VENDEDOR',
         is_admin BOOLEAN DEFAULT FALSE,
         is_suspended BOOLEAN DEFAULT FALSE,
         limit_date DATE DEFAULT '2999-12-31',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
     `);
 
-    // Aplica as migrações logo após garantir que a tabela base exista
+    // Aplica as migrações em tabelas existentes
     await applyMigrations();
 
     // 2. Tabela de Painéis (Boards)
@@ -122,7 +126,7 @@ const initDb = async () => {
       );
     `);
 
-    // 4.1 Tabela de Sub-tarefas (Checklist)
+    // 4.1 Sub-tarefas
     await db.exec(`
       CREATE TABLE IF NOT EXISTS subtasks (
         id SERIAL PRIMARY KEY,
@@ -134,7 +138,7 @@ const initDb = async () => {
       );
     `);
 
-    // 4.2 Tabela de Histórico/Atividades da Tarefa
+    // 4.2 Atividades da Tarefa
     await db.exec(`
       CREATE TABLE IF NOT EXISTS task_activities (
         id SERIAL PRIMARY KEY,
@@ -182,7 +186,29 @@ const initDb = async () => {
       );
     `);
 
-    // Seed Inicial de Colunas se o painel estiver vazio
+    // 🛠️ TABELAS DO ERP (Passo 2: Insumos e Ficha Técnica)
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS ingredients (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        unit VARCHAR(50) NOT NULL DEFAULT 'g', -- 'g', 'ml', 'un'
+        stock_quantity DECIMAL(10, 2) NOT NULL DEFAULT 0.0,
+        min_stock DECIMAL(10, 2) DEFAULT 100.0,
+        cost_price DECIMAL(10, 2) DEFAULT 0.0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    await db.exec(`
+      CREATE TABLE IF NOT EXISTS product_ingredients (
+        id SERIAL PRIMARY KEY,
+        product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
+        quantity DECIMAL(10, 2) NOT NULL -- Quanto desse insumo 1 produto gasta
+      );
+    `);
+
+    // Seed Inicial de Colunas
     const boardCheck = await pool.query('SELECT COUNT(*) FROM boards');
     if (parseInt(boardCheck.rows[0].count) === 0) {
       const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS 2027') RETURNING id");
@@ -192,11 +218,11 @@ const initDb = async () => {
       for (let i = 0; i < cols.length; i++) {
         await pool.query('INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3)', [boardId, cols[i], i]);
       }
-      console.log('⚡ Banco de dados inicializado com colunas padrões com sucesso!');
+      console.log('⚡ Banco de dados inicializado com sucesso!');
     }
 
   } catch (err) {
-    console.error('❌ Erro crítico durante a inicialização do banco de dados:', err);
+    console.error('❌ Erro durante a inicialização do banco de dados:', err);
   }
 };
 
