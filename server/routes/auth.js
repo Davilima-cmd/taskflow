@@ -1,6 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const db = require('../db'); // Certifique-se de que o arquivo ../db exporte o pool do 'pg' (ex: const pool = new Pool(...))
+const db = require('../db');
 
 const router = express.Router();
 
@@ -14,7 +14,6 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    // No PostgreSQL mudamos db.get para db.query e '?' para '$1'
     const existingCheck = await db.query('SELECT id FROM users WHERE email = $1', [email]);
     
     if (existingCheck.rows.length > 0) {
@@ -23,23 +22,33 @@ router.post('/register', async (req, res) => {
 
     const hash = bcrypt.hashSync(password, 10);
     const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+    const defaultRole = 'VENDEDOR';
 
-    // No Postgres usamos RETURNING id para pegar o ID gerado pelo SERIAL/UUID
     const insertQuery = `
-      INSERT INTO users (name, email, password_hash, color) 
-      VALUES ($1, $2, $3, $4) 
-      RETURNING id
+      INSERT INTO users (name, email, password_hash, color, role) 
+      VALUES ($1, $2, $3, $4, $5) 
+      RETURNING id, is_admin
     `;
     
-    const result = await db.query(insertQuery, [name, email, hash, color]);
+    const result = await db.query(insertQuery, [name, email, hash, color, defaultRole]);
     const newUserId = result.rows[0].id;
+    const isAdmin = result.rows[0].is_admin || false;
 
-    const user = { id: newUserId, name, email, color };
+    // Garante que o role seja salvo na sessão
+    const user = { 
+      id: newUserId, 
+      name, 
+      email, 
+      color, 
+      role: defaultRole, 
+      is_admin: isAdmin 
+    };
+    
     req.session.user = user;
     return res.json({ user });
 
   } catch (err) {
-    console.error('Erro detalhado no registro:', err); // Exibe o erro real no log do Render
+    console.error('Erro detalhado no registro:', err);
     return res.status(500).json({ error: 'Erro no banco de dados ao salvar usuário.' });
   }
 });
@@ -56,7 +65,18 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     }
 
-    const user = { id: row.id, name: row.name, email: row.email, color: row.color };
+    // Pega o papel correto do banco de dados (ex: 'ADMIN' ou 'VENDEDOR')
+    const userRole = row.role || (row.is_admin ? 'ADMIN' : 'VENDEDOR');
+
+    const user = { 
+      id: row.id, 
+      name: row.name, 
+      email: row.email, 
+      color: row.color, 
+      role: userRole,
+      is_admin: row.is_admin || userRole === 'ADMIN'
+    };
+
     req.session.user = user;
     return res.json({ user });
 
@@ -76,10 +96,10 @@ router.get('/me', (req, res) => {
   res.json({ user: req.session.user || null });
 });
 
-// Listar todos os usuários
+// Listar todos os usuários (incluindo o papel/role de cada um)
 router.get('/users', async (req, res) => {
   try {
-    const result = await db.query('SELECT id, name, email, color FROM users');
+    const result = await db.query('SELECT id, name, email, color, role, is_admin FROM users ORDER BY id ASC');
     return res.json(result.rows);
   } catch (err) {
     console.error('Erro detalhado ao buscar usuários:', err);
