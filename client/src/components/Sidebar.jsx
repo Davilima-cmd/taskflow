@@ -1,4 +1,4 @@
-// Red'elicias Sidebar Component - Liquid Glass Style
+// Red'elicias Sidebar Component - Liquid Glass Style (com Suporte a RBAC)
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -10,6 +10,9 @@ export default function Sidebar() {
   const { user, logout } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
 
+  // 🛡️ Identifica se o usuário é Administrador
+  const isAdmin = user?.is_admin || user?.role === 'ADMIN' || user?.role === 'admin';
+
   return (
     <aside 
       className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}
@@ -19,7 +22,7 @@ export default function Sidebar() {
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
-        justifyContent: 'space-between'
+        justify: 'space-between'
       }}
     >
       {/* Botão para Expandir / Recolher em Liquid Glass */}
@@ -81,14 +84,16 @@ export default function Sidebar() {
             👥 {!isCollapsed && ' Usuários'}
           </NavLink>
 
-          {/* 💰 Módulo Financeiro */}
-          <NavLink 
-            to="/finance" 
-            className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
-            title={isCollapsed ? "Financeiro" : ""}
-          >
-            💰 {!isCollapsed && ' Financeiro'}
-          </NavLink>
+          {/* 🔐 💰 Módulo Financeiro EXCLUSIVO para ADMIN */}
+          {isAdmin && (
+            <NavLink 
+              to="/finance" 
+              className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
+              title={isCollapsed ? "Financeiro" : ""}
+            >
+              💰 {!isCollapsed && ' Financeiro'}
+            </NavLink>
+          )}
 
           {/* 🍓 Módulo Produtos */}
           <NavLink 
@@ -124,14 +129,20 @@ export default function Sidebar() {
         </div>
         
         {!isCollapsed && (
-          <>
-            <span className="sidebar-user-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, marginLeft: '8px' }}>
+            <span className="sidebar-user-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 'bold' }}>
               {user?.name}
             </span>
-            <button className="sidebar-logout" onClick={logout} title="Sair">
-              Sair
-            </button>
-          </>
+            <span style={{ fontSize: '10px', opacity: 0.75, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              {isAdmin ? '👑 Admin' : '👤 Equipe'}
+            </span>
+          </div>
+        )}
+
+        {!isCollapsed && (
+          <button className="sidebar-logout" onClick={logout} title="Sair">
+            Sair
+          </button>
         )}
       </div>
     </aside>
