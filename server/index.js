@@ -26,6 +26,10 @@ const safeRequire = (routePath) => {
 
 const financeRoutes = safeRequire('./routes/finance');
 
+// 📦 NOVAS ROTAS DO ERP (Passo 2)
+const ingredientsRoutes = safeRequire('./routes/ingredients');
+const productIngredientsRoutes = safeRequire('./routes/productIngredients');
+
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { 
@@ -90,6 +94,14 @@ app.use('/api/docs', requireAuth, docsRoutes);
 app.use('/api/products', requireAuth, productsRouter);
 app.use('/api/board/products', requireAuth, productsRouter);
 app.use('/api/users', requireAuth, userRoutes);
+
+// 📦 Rotas do ERP: Estoque e Ficha Técnica
+if (ingredientsRoutes) {
+  app.use('/api/ingredients', requireAuth, ingredientsRoutes);
+}
+if (productIngredientsRoutes) {
+  app.use('/api/product-ingredients', requireAuth, productIngredientsRoutes);
+}
 
 // 🚨 ROTA RESTRITA: Apenas ADMIN pode acessar o Financeiro
 if (financeRoutes) {
