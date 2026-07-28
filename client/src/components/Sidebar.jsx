@@ -1,4 +1,4 @@
-// Red'elicias Sidebar Component - Liquid Glass Style (com Suporte a RBAC e Estoque)
+// Red'elicias Sidebar Component - Liquid Glass Style (com Suporte a RBAC, Estoque e Logo)
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -53,8 +53,30 @@ export default function Sidebar() {
 
       <div>
         {/* Marca / Logo Red'elicias */}
-        <div className="sidebar-brand" style={{ padding: '20px 16px', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-          <span>🍓</span> {!isCollapsed && "Red'elicias"}
+        <div 
+          className="sidebar-brand" 
+          style={{ 
+            padding: '18px 12px', 
+            overflow: 'hidden', 
+            whiteSpace: 'nowrap',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px'
+          }}
+        >
+          <img 
+            src="/image_fc32cc.jpg" 
+            alt="Red'elicias" 
+            className="sidebar-logo"
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '8px',
+              objectFit: 'cover',
+              flexShrink: 0
+            }} 
+          />
+          {!isCollapsed && <span>Red'elicias</span>}
         </div>
 
         {/* Navegação */}
