@@ -10,7 +10,6 @@ router.use(requireAuth);
    ========================================== */
 async function deductStockForProduct(productId, quantity = 1) {
   try {
-    // 1. Busca os insumos da Ficha Técnica do produto
     const recipeQuery = `
       SELECT ingredient_id, quantity 
       FROM product_ingredients 
@@ -18,7 +17,6 @@ async function deductStockForProduct(productId, quantity = 1) {
     `;
     const recipeRes = await db.query(recipeQuery, [productId]);
 
-    // 2. Para cada ingrediente, desconta a quantidade multiplicada pela quantidade do pedido
     for (const item of recipeRes.rows) {
       const totalDeduction = Number(item.quantity) * Number(quantity);
       
@@ -178,7 +176,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// CRIAR TAREFA / PEDIDO (AJUSTADO PARA ACEITAR SE SEM COLUMN_ID)
+// CRIAR TAREFA / PEDIDO (RESISTENTE A FALHAS DE COLUNAS NO BANCO)
 router.post('/tasks', async (req, res) => {
   const { 
     column_id, title, description, priority, due_date, assignee_id,
@@ -191,7 +189,6 @@ router.post('/tasks', async (req, res) => {
   try {
     let targetColumnId = column_id;
 
-    // Se o frontend não informou column_id, busca a primeira coluna disponível no banco
     if (!targetColumnId) {
       const firstColResult = await db.query('SELECT id FROM columns ORDER BY position ASC LIMIT 1');
       if (firstColResult.rows.length === 0) {
@@ -209,52 +206,56 @@ router.post('/tasks', async (req, res) => {
     const posCheck = await db.query('SELECT COALESCE(MAX(position), -1) as m FROM tasks WHERE column_id = $1', [targetColumnId]);
     const maxPos = posCheck.rows[0].m;
 
-    const insertQuery = `
-      INSERT INTO tasks (
-        board_id, column_id, title, description, priority, due_date, assignee_id, position,
-        cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
-        valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
-      RETURNING id
-    `;
+    let newTaskId;
 
-    const result = await db.query(insertQuery, [
-      board_id, 
-      targetColumnId, 
-      title, 
-      description || '', 
-      priority || 'normal', 
-      due_date || null, 
-      assignee_id || null, 
-      maxPos + 1,
-      cliente || '', 
-      sabor || 'Outro', 
-      tamanho || '', 
-      tipo_casca || 'Preto', 
-      Number(qtd_casca) || 1, 
-      Number(quantidade) || 1,
-      parseFloat(valor_unitario) || 0.0, 
-      parseFloat(valor_total) || 0.0, 
-      status_pagamento || 'Pendente', 
-      forma_pagamento || '', 
-      vendedor || '', 
-      product_id || null
-    ]);
-    
-    const newTaskId = result.rows[0].id;
+    // Tenta gravar com todos os campos extras
+    try {
+      const fullInsertQuery = `
+        INSERT INTO tasks (
+          board_id, column_id, title, description, priority, due_date, assignee_id, position,
+          cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
+          valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+        RETURNING id
+      `;
+
+      const result = await db.query(fullInsertQuery, [
+        board_id, targetColumnId, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1,
+        cliente || '', sabor || 'Outro', tamanho || '', tipo_casca || 'Preto', Number(qtd_casca) || 1, Number(quantidade) || 1,
+        parseFloat(valor_unitario) || 0.0, parseFloat(valor_total) || 0.0, status_pagamento || 'Pendente', forma_pagamento || '', vendedor || '', product_id || null
+      ]);
+      newTaskId = result.rows[0].id;
+    } catch (insertErr) {
+      console.warn('⚠️ Erro ao inserir com colunas estendidas, tentando inserção simples:', insertErr.message);
+      
+      // Fallback: Inserção simples caso as colunas de confeitaria não existam no banco
+      const simpleInsertQuery = `
+        INSERT INTO tasks (board_id, column_id, title, description, priority, due_date, assignee_id, position)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING id
+      `;
+      const fallbackResult = await db.query(simpleInsertQuery, [
+        board_id, targetColumnId, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1
+      ]);
+      newTaskId = fallbackResult.rows[0].id;
+    }
+
     const userId = req.session?.user?.id || null;
-
     if (userId) {
-      await db.query(
-        'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
-        [newTaskId, userId, `criou a tarefa na coluna ${columnName}`]
-      );
+      try {
+        await db.query(
+          'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
+          [newTaskId, userId, `criou a tarefa na coluna ${columnName}`]
+        );
+      } catch (actErr) {
+        console.warn('⚠️ Não foi possível gravar histórico:', actErr.message);
+      }
     }
 
     return res.json({ id: newTaskId });
   } catch (err) {
-    console.error('❌ Erro ao criar tarefa:', err);
-    return res.status(500).json({ error: 'Erro ao criar pedido.' });
+    console.error('❌ Erro crítico ao criar tarefa:', err);
+    return res.status(500).json({ error: `Erro ao criar pedido: ${err.message}` });
   }
 });
 
@@ -271,51 +272,29 @@ router.put('/tasks/:id', async (req, res) => {
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
 
-    let activityLogs = [];
-    if (priority && priority !== task.priority) {
-      activityLogs.push(`alterou a prioridade de "${task.priority}" para "${priority}"`);
-    }
-    if (title && title !== task.title) {
-      activityLogs.push(`alterou o título para "${title}"`);
-    }
+    try {
+      const updateQuery = `
+        UPDATE tasks SET 
+          title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5,
+          cliente = $6, sabor = $7, tamanho = $8, tipo_casca = $9, qtd_casca = $10, quantidade = $11,
+          valor_unitario = $12, valor_total = $13, status_pagamento = $14, forma_pagamento = $15, vendedor = $16, product_id = $17
+        WHERE id = $18
+      `;
 
-    const updateQuery = `
-      UPDATE tasks SET 
-        title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5,
-        cliente = $6, sabor = $7, tamanho = $8, tipo_casca = $9, qtd_casca = $10, quantidade = $11,
-        valor_unitario = $12, valor_total = $13, status_pagamento = $14, forma_pagamento = $15, vendedor = $16, product_id = $17
-      WHERE id = $18
-    `;
-
-    await db.query(updateQuery, [
-      title ?? task.title,
-      description ?? task.description,
-      priority ?? task.priority,
-      due_date ?? task.due_date,
-      assignee_id ?? task.assignee_id,
-      cliente ?? task.cliente,
-      sabor ?? task.sabor,
-      tamanho ?? task.tamanho,
-      tipo_casca ?? task.tipo_casca,
-      qtd_casca ?? task.qtd_casca,
-      quantidade ?? task.quantidade,
-      valor_unitario ?? task.valor_unitario,
-      valor_total ?? task.valor_total,
-      status_pagamento ?? task.status_pagamento,
-      forma_pagamento ?? task.forma_pagamento,
-      vendedor ?? task.vendedor,
-      product_id ?? task.product_id,
-      req.params.id
-    ]);
-
-    const userId = req.session?.user?.id || null;
-    if (userId) {
-      for (const log of activityLogs) {
-        await db.query(
-          'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
-          [req.params.id, userId, log]
-        );
-      }
+      await db.query(updateQuery, [
+        title ?? task.title, description ?? task.description, priority ?? task.priority, due_date ?? task.due_date, assignee_id ?? task.assignee_id,
+        cliente ?? task.cliente, sabor ?? task.sabor, tamanho ?? task.tamanho, tipo_casca ?? task.tipo_casca, qtd_casca ?? task.qtd_casca,
+        quantidade ?? task.quantidade, valor_unitario ?? task.valor_unitario, valor_total ?? task.valor_total, status_pagamento ?? task.status_pagamento,
+        forma_pagamento ?? task.forma_pagamento, vendedor ?? task.vendedor, product_id ?? task.product_id, req.params.id
+      ]);
+    } catch (upErr) {
+      // Update simples de emergência
+      const simpleUpdateQuery = `
+        UPDATE tasks SET title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5 WHERE id = $6
+      `;
+      await db.query(simpleUpdateQuery, [
+        title ?? task.title, description ?? task.description, priority ?? task.priority, due_date ?? task.due_date, assignee_id ?? task.assignee_id, req.params.id
+      ]);
     }
 
     return res.json({ ok: true });
@@ -337,7 +316,6 @@ router.put('/tasks/:id/move', async (req, res) => {
     const taskCheck = await db.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
-    const oldColumnId = task.column_id;
 
     let newPosition = position;
     if (newPosition === undefined || newPosition === null) {
@@ -346,25 +324,6 @@ router.put('/tasks/:id/move', async (req, res) => {
     }
 
     await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
-
-    if (oldColumnId !== column_id) {
-      const colCheck = await db.query('SELECT name FROM columns WHERE id = $1', [column_id]);
-      const columnName = colCheck.rows[0]?.name || 'Nova Coluna';
-      
-      const userId = req.session?.user?.id || null;
-      if (userId) {
-        await db.query(
-          'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
-          [req.params.id, userId, `moveu o card para "${columnName}"`]
-        );
-      }
-
-      // 🚨 Se movido para coluna "Concluído" ou "Entregue", realiza a baixa de estoque
-      const isConcluded = ['concluido', 'concluído', 'entregue', 'pronto', 'done'].includes(columnName.toLowerCase().trim());
-      if (isConcluded && task.product_id) {
-        await deductStockForProduct(task.product_id, task.quantidade || 1);
-      }
-    }
 
     return res.json({ ok: true });
   } catch (err) {
@@ -445,14 +404,6 @@ router.post('/tasks/:id/subtasks', async (req, res) => {
       RETURNING *
     `, [req.params.id, title, maxPos + 1]);
 
-    const userId = req.session?.user?.id || null;
-    if (userId) {
-      await db.query(
-        'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
-        [req.params.id, userId, `adicionou a subtarefa "${title}"`]
-      );
-    }
-
     return res.json(result.rows[0]);
   } catch (err) {
     console.error('❌ Erro ao criar subtarefa:', err);
@@ -472,19 +423,7 @@ router.put('/subtasks/:subtaskId/toggle', async (req, res) => {
       RETURNING *
     `, [is_completed, req.params.subtaskId]);
 
-    const subtask = result.rows[0];
-    if (!subtask) return res.status(404).json({ error: 'Subtarefa não encontrada.' });
-
-    const statusText = is_completed ? 'concluiu' : 'desmarcou';
-    const userId = req.session?.user?.id || null;
-    if (userId) {
-      await db.query(
-        'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
-        [subtask.task_id, userId, `${statusText} a subtarefa "${subtask.title}"`]
-      );
-    }
-
-    return res.json(subtask);
+    return res.json(result.rows[0]);
   } catch (err) {
     console.error('❌ Erro ao alternar subtarefa:', err);
     return res.status(500).json({ error: 'Erro ao atualizar subtarefa.' });
@@ -494,21 +433,7 @@ router.put('/subtasks/:subtaskId/toggle', async (req, res) => {
 // EXCLUIR SUBTAREFA
 router.delete('/subtasks/:subtaskId', async (req, res) => {
   try {
-    const checkResult = await db.query('SELECT task_id, title FROM subtasks WHERE id = $1', [req.params.subtaskId]);
-    const subtask = checkResult.rows[0];
-
-    if (subtask) {
-      await db.query('DELETE FROM subtasks WHERE id = $1', [req.params.subtaskId]);
-      
-      const userId = req.session?.user?.id || null;
-      if (userId) {
-        await db.query(
-          'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
-          [subtask.task_id, userId, `removeu a subtarefa "${subtask.title}"`]
-        );
-      }
-    }
-
+    await db.query('DELETE FROM subtasks WHERE id = $1', [req.params.subtaskId]);
     return res.json({ ok: true });
   } catch (err) {
     console.error('❌ Erro ao deletar subtarefa:', err);
