@@ -4,20 +4,20 @@
 
 :root {
   /* Cores de Fundo / Dark Glass */
-  --bg-deep: #0b060d;              /* Fundo ultra escuro em tom de vinho */
+  --bg-deep: #0b060d;               /* Fundo ultra escuro em tom de vinho */
   --glass-surface: rgba(255, 255, 255, 0.04);
   --glass-surface-hover: rgba(255, 255, 255, 0.08);
   --glass-border: rgba(255, 255, 255, 0.12);
   --glass-border-active: rgba(244, 63, 94, 0.4);
 
   /* Texto e Tipografia */
-  --ink: #f8fafc;                  /* Branco alto contraste */
-  --ink-soft: #94a3b8;             /* Cinza médio para metadados */
+  --ink: #f8fafc;                   /* Branco alto contraste */
+  --ink-soft: #94a3b8;              /* Cinza médio para metadados */
   --ink-muted: #64748b;
 
   /* Marca Red'elicias (Tons Rubi, Cereja e Rosa Neon) */
   --accent: #e11d48;               /* Vermelho Rubi */
-  --accent-light: #f43f5e;         /* Cereja Vibrante */
+  --accent-light: #f43f5e;          /* Cereja Vibrante */
   --accent-glow: rgba(225, 29, 72, 0.35);
 
   /* Sidebar Liquid Glass */
@@ -29,7 +29,7 @@
   --danger: #ef4444;
   --warning: #f59e0b;
 
-  --radius: 14px;                  /* Curvaturas elegantes */
+  --radius: 14px;                   /* Curvaturas elegantes */
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --glass-blur: blur(20px) saturate(190%);
 }
@@ -78,7 +78,7 @@ input, textarea, select {
 }
 
 /* ==========================================================================
-   Sidebar Lateral (Liquid Glass)
+   Sidebar Lateral (Liquid Glass) + Logo
    ========================================================================== */
 .sidebar {
   width: 240px;
@@ -101,15 +101,27 @@ input, textarea, select {
   padding: 8px 12px 20px;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   background: linear-gradient(135deg, #ffffff 0%, var(--accent-light) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
-.sidebar-brand span {
-  font-size: 22px;
-  filter: drop-shadow(0 0 10px var(--accent-light));
+/* Logo da Red'elicias estilizada na Sidebar */
+.sidebar-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 0 12px var(--accent-glow);
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  -webkit-text-fill-color: initial; /* Garante visibilidade da imagem */
+}
+
+.sidebar-brand:hover .sidebar-logo {
+  transform: scale(1.08) rotate(-3deg);
+  box-shadow: 0 0 18px var(--accent-light);
 }
 
 .sidebar-nav {
@@ -241,10 +253,12 @@ input, textarea, select {
   color: #ffffff;
   box-shadow: 0 4px 15px var(--accent-glow);
   transition: all 0.2s ease;
+  position: relative;
+  overflow: hidden;
 }
 .btn:hover {
   background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent) 100%);
-  box-shadow: 0 6px 20px rgba(244, 63, 94, 0.4);
+  box-shadow: 0 0 25px var(--accent-light), 0 4px 15px var(--accent-glow);
   transform: translateY(-1px);
 }
 .btn:active { transform: translateY(1px); }
@@ -268,10 +282,12 @@ input, textarea, select {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.25);
+  position: relative;
+  overflow: hidden;
 }
 
 /* ==========================================================================
-   Telas de Autenticação
+   Telas de Autenticação (Login)
    ========================================================================== */
 .auth-screen {
   height: 100vh;
@@ -289,6 +305,18 @@ input, textarea, select {
   border-radius: 20px;
   padding: 36px 32px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5), 0 0 30px var(--accent-glow);
+  text-align: center;
+}
+
+/* Logo de Destaque na Tela de Login */
+.auth-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  object-fit: cover;
+  border: 1px solid var(--glass-border-active);
+  box-shadow: 0 0 25px var(--accent-glow);
+  margin-bottom: 12px;
 }
 
 .auth-brand {
@@ -309,6 +337,7 @@ input, textarea, select {
 
 .field {
   margin-bottom: 16px;
+  text-align: left;
 }
 
 .field label {
@@ -329,6 +358,11 @@ input, textarea, select {
   background: rgba(0, 0, 0, 0.25);
   color: var(--ink);
   transition: all 0.2s ease;
+}
+
+.field input:hover, .field textarea:hover, .field select:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.35);
 }
 
 .field input:focus, .field textarea:focus, .field select:focus {
@@ -397,7 +431,7 @@ input, textarea, select {
   color: var(--ink-soft);
 }
 
-/* Cards de Tarefas Em Vidro */
+/* Cards de Tarefas em Vidro com Brilho Passante */
 .task-card {
   background: rgba(255, 255, 255, 0.05);
   border-radius: 12px;
@@ -407,13 +441,17 @@ input, textarea, select {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   cursor: grab;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  overflow: hidden;
 }
+
 .task-card:hover {
   background: rgba(255, 255, 255, 0.08);
   border-color: var(--glass-border-active);
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
 }
+
 .task-card:active { cursor: grabbing; }
 
 .task-title {
@@ -495,6 +533,18 @@ input, textarea, select {
   max-height: 90vh;
   overflow-y: auto;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+  animation: modalGlassAppear 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes modalGlassAppear {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .modal-title-row {
@@ -579,4 +629,50 @@ input, textarea, select {
   outline: none;
   border-color: var(--accent-light);
   box-shadow: 0 0 15px var(--accent-glow);
+}
+
+/* ==========================================================================
+   ✨ Efeitos Especiais de Brilho Passante e Scrollbars
+   ========================================================================== */
+
+/* Reflexo de luz translúcido nos Cards (Shine Effect) */
+.task-card::before, .card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -150%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.08),
+    transparent
+  );
+  transition: left 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.task-card:hover::before, .card:hover::before {
+  left: 150%;
+}
+
+/* Custom Scrollbars em Vidro */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 63, 94, 0.4);
 }
