@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { requireAuth } = require('../middleware/requireAuth'); // 🛡️ Importação correta
+
+router.use(requireAuth); // 🛡️ Protege as rotas de insumos
 
 // 1. Listar todos os insumos
 router.get('/', async (req, res) => {
@@ -13,9 +16,9 @@ router.get('/', async (req, res) => {
   }
 });
 
-// 2. Cadastrar novo insumo (ex: Chocolate, Morango, Embalagem)
+// 2. Cadastrar novo insumo
 router.post('/', async (req, res) => {
-  const { name, unit, stock_quantity, min_stock, cost_price } = req.body;
+  const { name, unit, stock_quantity, min_stock, cost_price, unit_cost } = req.body;
 
   if (!name) {
     return res.status(400).json({ error: 'O nome do insumo é obrigatório.' });
@@ -28,11 +31,11 @@ router.post('/', async (req, res) => {
       RETURNING *
     `;
     const values = [
-      name, 
+      name.trim(), 
       unit || 'g', 
-      stock_quantity || 0, 
-      min_stock || 100, 
-      cost_price || 0.0
+      parseFloat(stock_quantity) || 0, 
+      parseFloat(min_stock) || 0, 
+      parseFloat(cost_price ?? unit_cost) || 0.0 // Aceita ambos os nomes do front
     ];
 
     const result = await db.query(query, values);
@@ -46,7 +49,7 @@ router.post('/', async (req, res) => {
 // 3. Atualizar estoque/dados do insumo
 router.put('/:id', async (req, res) => {
   const { id } = req.params;
-  const { name, unit, stock_quantity, min_stock, cost_price } = req.body;
+  const { name, unit, stock_quantity, min_stock, cost_price, unit_cost } = req.body;
 
   try {
     const query = `
@@ -55,7 +58,14 @@ router.put('/:id', async (req, res) => {
       WHERE id = $6
       RETURNING *
     `;
-    const result = await db.query(query, [name, unit, stock_quantity, min_stock, cost_price, id]);
+    const result = await db.query(query, [
+      name, 
+      unit, 
+      parseFloat(stock_quantity) || 0, 
+      parseFloat(min_stock) || 0, 
+      parseFloat(cost_price ?? unit_cost) || 0, 
+      id
+    ]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Insumo não encontrado.' });
