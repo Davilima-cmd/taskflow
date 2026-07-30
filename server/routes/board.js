@@ -61,7 +61,13 @@ router.post('/products', async (req, res) => {
       VALUES ($1, $2, $3, $4, $5)
       RETURNING *
     `;
-    const values = [name, description || '', parseFloat(price) || 0, parseInt(cascas) || 1, image_url || null];
+    const values = [
+      name.trim(), 
+      description || '', 
+      parseFloat(price) || 0, 
+      parseInt(cascas) || 1, 
+      image_url || null
+    ];
     const result = await db.query(query, values);
 
     return res.status(201).json(result.rows[0]);
@@ -71,7 +77,7 @@ router.post('/products', async (req, res) => {
   }
 });
 
-// 3. EDITAR PRODUTO
+// 3. EDITAR PRODUTO (Ajustado)
 router.put('/products/:id', async (req, res) => {
   const { name, description, price, cascas, image_url } = req.body;
   const { id } = req.params;
@@ -91,8 +97,8 @@ router.put('/products/:id', async (req, res) => {
       RETURNING *
     `;
     const values = [
-      name ?? currentProduct.name,
-      description ?? currentProduct.description,
+      name !== undefined ? name : currentProduct.name,
+      description !== undefined ? description : currentProduct.description,
       price !== undefined ? parseFloat(price) : currentProduct.price,
       cascas !== undefined ? parseInt(cascas) : currentProduct.cascas,
       image_url !== undefined ? image_url : currentProduct.image_url,
@@ -107,13 +113,23 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
-// 4. EXCLUIR PRODUTO
+// 4. EXCLUIR PRODUTO (Com desvinculação em cascata segura)
 router.delete('/products/:id', async (req, res) => {
+  const { id } = req.params;
   try {
-    const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [req.params.id]);
+    // A. Apaga a Ficha Técnica / Receita associada a este produto
+    await db.query('DELETE FROM product_ingredients WHERE product_id = $1', [id]);
+
+    // B. Desvincula o produto dos pedidos no Kanban (muda product_id para NULL em vez de apagar os pedidos)
+    await db.query('UPDATE tasks SET product_id = NULL WHERE product_id = $1', [id]);
+
+    // C. Apaga o produto em si
+    const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
+    
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Produto não encontrado.' });
     }
+
     return res.json({ ok: true, message: 'Produto removido com sucesso.' });
   } catch (err) {
     console.error('❌ Erro ao excluir produto:', err);
@@ -328,7 +344,6 @@ router.put('/tasks/:id/move', async (req, res) => {
     await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
 
     // 📦 VERIFICAÇÃO DE BAIXA NO ESTOQUE:
-    // Se a coluna destino indicar conclusão e a tarefa tiver um produto associado
     if (targetCol && targetCol.name) {
       const colNameLower = targetCol.name.toLowerCase();
       const isCompletedColumn = colNameLower.includes('conclu') || 
