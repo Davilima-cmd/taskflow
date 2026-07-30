@@ -1,36 +1,48 @@
 import { useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import TaskModal from '../components/TaskModal';
+import api from '../services/api';
 
 export default function Board() {
   const [board, setBoard] = useState(null);
   const [columns, setColumns] = useState([]);
   const [users, setUsers] = useState([]);
+  const [kpis, setKpis] = useState({
+    todaySales: 0,
+    todayCount: 0,
+    monthSales: 0,
+    lowStockCount: 0
+  });
   
   const [activeTask, setActiveTask] = useState(null); 
   const [isNewOrderOpen, setIsNewOrderOpen] = useState(false); 
   const [selectedColumnId, setSelectedColumnId] = useState(null);
-  
-  // Estado para controlar a tarefa sendo arrastada
   const [draggedTaskId, setDraggedTaskId] = useState(null);
 
-  // Carrega o quadro unificado (com colunas, tarefas e subtarefas inclusas) e usuários
+  // Carrega o quadro unificado, usuários e as métricas do Dashboard
   const loadBoardData = async () => {
     try {
-      const resBoard = await fetch('/api/board', { credentials: 'include' });
-      const resUsers = await fetch('/api/users', { credentials: 'include' });
+      // Chamadas simultâneas via Axios com JWT
+      const [resBoard, resUsers, resKpis] = await Promise.all([
+        api.get('/board'),
+        api.get('/users'),
+        api.get('/dashboard/kpis').catch(() => ({ data: null }))
+      ]);
 
-      if (resBoard.ok) {
-        const data = await resBoard.json();
-        setBoard(data.board);
-        setColumns(data.columns || []);
+      if (resBoard.data) {
+        setBoard(resBoard.data.board);
+        setColumns(resBoard.data.columns || []);
       }
       
-      if (resUsers.ok) {
-        setUsers(await resUsers.json());
+      if (resUsers.data) {
+        setUsers(resUsers.data);
+      }
+
+      if (resKpis?.data) {
+        setKpis(resKpis.data);
       }
     } catch (err) {
-      console.error('❌ Erro ao buscar dados do quadro:', err);
+      console.error('❌ Erro ao buscar dados do quadro e KPIs:', err);
     }
   };
 
@@ -44,7 +56,6 @@ export default function Board() {
   const handleExportToExcel = () => {
     const allOrders = [];
 
-    // Percorre todas as colunas e tarefas extraindo os dados dos pedidos
     columns.forEach(col => {
       (col.tasks || []).forEach(task => {
         allOrders.push({
@@ -71,41 +82,33 @@ export default function Board() {
       return;
     }
 
-    // Cria a planilha a partir dos dados do JSON
     const worksheet = XLSX.utils.json_to_sheet(allOrders);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Pedidos");
 
-    // Gera o nome do arquivo com a data de hoje
     const today = new Date().toISOString().split('T')[0];
     const fileName = `Relatorio_Pedidos_${today}.xlsx`;
 
-    // Dispara o download da planilha no navegador
     XLSX.writeFile(workbook, fileName);
   };
 
   /* ==========================================
-     🚀 LÓGICA DE DRAG & DROP (HTML5 NATIVO)
+     🚀 LÓGICA DE DRAG & DROP
      ========================================== */
-
-  // 1. Quando começa a arrastar o card
   const handleDragStart = (e, taskId) => {
     setDraggedTaskId(taskId);
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  // 2. Permite soltar o item na coluna
   const handleDragOver = (e) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
   };
 
-  // 3. Quando o card é solto na nova coluna
   const handleDrop = async (e, targetColumnId) => {
     e.preventDefault();
     if (!draggedTaskId) return;
 
-    // Localiza a coluna de origem e a tarefa
     let originColumnId = null;
     let taskToMove = null;
 
@@ -117,13 +120,12 @@ export default function Board() {
       }
     });
 
-    // Se soltou na mesma coluna, não faz nada
     if (originColumnId === targetColumnId || !taskToMove) {
       setDraggedTaskId(null);
       return;
     }
 
-    // Atualização Visual Otimista (Muda no front imediatamente)
+    // Atualização Visual Otimista
     setColumns(prevColumns =>
       prevColumns.map(col => {
         if (col.id === originColumnId) {
@@ -144,82 +146,184 @@ export default function Board() {
 
     setDraggedTaskId(null);
 
-    // Envia a mudança para o banco no Render
+    // Envia a movimentação ao banco de dados via Axios
     try {
-      const res = await fetch(`/api/board/tasks/${draggedTaskId}/move`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ column_id: targetColumnId })
-      });
-
-      if (!res.ok) {
-        throw new Error('Falha ao mover tarefa no servidor.');
-      }
+      await api.put(`/board/tasks/${draggedTaskId}/move`, { column_id: targetColumnId });
     } catch (err) {
       console.error('❌ Erro ao salvar movimento:', err);
-      // Reverte e sincroniza caso falhe a rede
       loadBoardData();
     }
   };
 
   return (
-    <div className="board-page-container">
+    <div className="board-page-container" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       
-      {/* Cabeçalho do Quadro estilo ClickUp */}
-      <div className="page-header">
+      {/* Cabeçalho do Quadro */}
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1 className="page-title">{board?.name || "Carregando..."}</h1>
-          <p className="page-subtitle">Acompanhamento de pedidos em tempo real</p>
+          <h1 className="page-title" style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>
+            {board?.name || "Red'elicias ERP"}
+          </h1>
+          <p className="page-subtitle" style={{ opacity: 0.7, margin: '4px 0 0 0' }}>
+            Acompanhamento de pedidos e produção em tempo real
+          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          {/* Botão de Exportar para Excel */}
           <button
             onClick={handleExportToExcel}
             className="btn"
             style={{ 
               backgroundColor: '#059669', 
-              borderColor: '#059669',
+              color: '#fff',
+              border: 'none',
+              padding: '10px 16px',
+              borderRadius: '8px',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '6px'
+              gap: '6px',
+              fontWeight: '600'
             }}
           >
-            📊 Exportar para Excel
+            📊 Exportar Excel
           </button>
 
-          {/* Botão de Criar Novo Pedido */}
           <button 
             className="btn"
+            style={{
+              backgroundColor: '#e11d48',
+              color: '#fff',
+              border: 'none',
+              padding: '10px 16px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              fontWeight: '600'
+            }}
             onClick={() => { 
               setSelectedColumnId(columns[0]?.id); 
               setIsNewOrderOpen(true); 
             }} 
           >
-            <span>+</span> Novo Pedido
+            + Novo Pedido
           </button>
         </div>
       </div>
 
+      {/* 📊 PAINEL DE KPIS GERENCIAIS (ETAPA 5) */}
+      <div style={{ 
+        display: 'grid', 
+        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
+        gap: '16px' 
+      }}>
+        {/* KPI 1: Faturamento Hoje */}
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: '12px',
+          padding: '16px',
+          backdropFilter: 'blur(10px)'
+        }}>
+          <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            Faturamento Hoje
+          </span>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#10b981' }}>
+            R$ {(kpis.todaySales || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+          </h3>
+          <span style={{ fontSize: '11px', opacity: 0.5 }}>{kpis.todayCount || 0} pedidos hoje</span>
+        </div>
+
+        {/* KPI 2: Faturamento Mês */}
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: '12px',
+          padding: '16px',
+          backdropFilter: 'blur(10px)'
+        }}>
+          <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            Faturamento Mês
+          </span>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#3b82f6' }}>
+            R$ {(kpis.monthSales || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+          </h3>
+          <span style={{ fontSize: '11px', opacity: 0.5 }}>Acumulado do mês corrente</span>
+        </div>
+
+        {/* KPI 3: Pedidos em Produção */}
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: '12px',
+          padding: '16px',
+          backdropFilter: 'blur(10px)'
+        }}>
+          <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            Total de Pedidos
+          </span>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#f59e0b' }}>
+            {columns.reduce((acc, col) => acc + (col.tasks?.length || 0), 0)}
+          </h3>
+          <span style={{ fontSize: '11px', opacity: 0.5 }}>No quadro Kanban</span>
+        </div>
+
+        {/* KPI 4: Alerta de Estoque Crítico */}
+        <div style={{
+          background: kpis.lowStockCount > 0 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255, 255, 255, 0.03)',
+          border: kpis.lowStockCount > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(255, 255, 255, 0.08)',
+          borderRadius: '12px',
+          padding: '16px',
+          backdropFilter: 'blur(10px)'
+        }}>
+          <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+            Estoque Crítico
+          </span>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: kpis.lowStockCount > 0 ? '#ef4444' : '#10b981' }}>
+            {kpis.lowStockCount || 0} Itens
+          </h3>
+          <span style={{ fontSize: '11px', opacity: 0.5 }}>Abaixo do estoque mínimo</span>
+        </div>
+      </div>
+
       {/* Quadro Kanban Renderizado */}
-      <div className="board-columns">
+      <div className="board-columns" style={{ display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '16px' }}>
         {columns.map(col => (
           <div 
             key={col.id} 
             className="board-column"
             onDragOver={handleDragOver}
             onDrop={(e) => handleDrop(e, col.id)}
+            style={{
+              flex: '0 0 300px',
+              background: 'rgba(255, 255, 255, 0.02)',
+              border: '1px solid rgba(255, 255, 255, 0.06)',
+              borderRadius: '12px',
+              padding: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              maxHeight: 'calc(100vh - 280px)'
+            }}
           >
-            <h3 className="board-column-header">
+            <h3 className="board-column-header" style={{ 
+              display: 'flex', 
+              justifyContent: 'space-between', 
+              alignItems: 'center', 
+              fontSize: '15px', 
+              margin: '0 0 16px 0' 
+            }}>
               <span>{col.name}</span>
-              <span className="column-count">
+              <span className="column-count" style={{
+                background: 'rgba(255, 255, 255, 0.1)',
+                padding: '2px 8px',
+                borderRadius: '12px',
+                fontSize: '12px'
+              }}>
                 {col.tasks?.length || 0}
               </span>
             </h3>
             
             {/* Cards de Tarefas/Pedidos */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', overflowY: 'auto', minHeight: '100px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto', flex: 1, paddingRight: '4px' }}>
               {(col.tasks || []).map(task => {
                 const totalSubtasks = task.subtasks?.length || 0;
                 const completedSubtasks = task.subtasks?.filter(st => st.is_completed).length || 0;
@@ -230,24 +334,32 @@ export default function Board() {
                     draggable
                     onDragStart={(e) => handleDragStart(e, task.id)}
                     className="task-card"
-                    style={{ cursor: 'grab' }}
+                    style={{ 
+                      cursor: 'grab',
+                      background: 'rgba(255, 255, 255, 0.04)',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      borderRadius: '8px',
+                      padding: '12px',
+                      transition: 'transform 0.2s, background 0.2s'
+                    }}
                     onClick={() => setActiveTask(task)}
                   >
-                    <div className="task-title">{task.title}</div>
+                    <div className="task-title" style={{ fontWeight: '600', fontSize: '14px', marginBottom: '6px' }}>
+                      {task.title}
+                    </div>
                     
-                    {/* Exibe o progresso das subtarefas se houver alguma */}
+                    {/* Progresso das subtarefas */}
                     {totalSubtasks > 0 && (
                       <div style={{ 
                         fontSize: '11px', 
-                        color: 'var(--ink-soft)', 
                         marginBottom: '8px', 
                         display: 'flex', 
                         alignItems: 'center', 
                         gap: '6px' 
                       }}>
                         <span style={{ 
-                          background: completedSubtasks === totalSubtasks ? 'var(--success)' : '#e2e8f0', 
-                          color: completedSubtasks === totalSubtasks ? '#fff' : 'var(--ink-soft)',
+                          background: completedSubtasks === totalSubtasks ? '#10b981' : 'rgba(255,255,255,0.1)', 
+                          color: completedSubtasks === totalSubtasks ? '#fff' : 'inherit',
                           padding: '2px 6px',
                           borderRadius: '4px',
                           fontSize: '10px',
@@ -258,11 +370,21 @@ export default function Board() {
                       </div>
                     )}
 
-                    <div className="task-meta">
-                      <span className={`priority-pill priority-${task.priority || 'normal'}`}>
+                    <div className="task-meta" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', marginTop: '8px' }}>
+                      <span className={`priority-pill priority-${task.priority || 'normal'}`} style={{
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        fontSize: '10px',
+                        textTransform: 'uppercase',
+                        fontWeight: 'bold',
+                        background: task.priority === 'high' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
+                        color: task.priority === 'high' ? '#ef4444' : '#3b82f6'
+                      }}>
                         {task.priority || 'normal'}
                       </span>
-                      <span className="due-date">💰 R$ {parseFloat(task.valor_total || 0).toFixed(2)}</span>
+                      <span className="due-date" style={{ fontWeight: '600', color: '#10b981' }}>
+                        💰 R$ {parseFloat(task.valor_total || 0).toFixed(2)}
+                      </span>
                     </div>
                   </div>
                 );
@@ -272,12 +394,23 @@ export default function Board() {
             {/* Botão rápido no rodapé da coluna */}
             <button 
               className="add-task-btn"
+              style={{
+                marginTop: '12px',
+                background: 'transparent',
+                border: '1px dashed rgba(255, 255, 255, 0.2)',
+                color: 'inherit',
+                borderRadius: '8px',
+                padding: '8px',
+                cursor: 'pointer',
+                fontSize: '13px',
+                width: '100%'
+              }}
               onClick={() => { 
                 setSelectedColumnId(col.id); 
                 setIsNewOrderOpen(true); 
               }}
             >
-              + Adicionar tarefa
+              + Adicionar pedido
             </button>
           </div>
         ))}
