@@ -1,78 +1,71 @@
-import { useState } from 'react';
-import { useAuth } from '../context/AuthContext.jsx';
+import { createContext, useContext, useState, useEffect } from 'react';
+import api from '../services/api'; // Certifique-se de importar a sua instância personalizada do Axios!
 
-export default function Login() {
-  const { login, register } = useAuth();
-  const [mode, setMode] = useState('login');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+const AuthContext = createContext({});
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      if (mode === 'login') {
-        await login(email, password);
-      } else {
-        await register(name, email, password);
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // 🔄 Carrega o usuário ao iniciar a aplicação
+  useEffect(() => {
+    const storedToken = localStorage.getItem('@Redelicias:token');
+    const storedUser = localStorage.getItem('@Redelicias:user');
+
+    if (storedToken && storedUser) {
+      setUser(JSON.parse(storedUser));
     }
-  }
+    setLoading(false);
+  }, []);
+
+  // 🔑 Função de Login
+  const login = async (email, password) => {
+    try {
+      const response = await api.post('/auth/login', { email, password });
+      const { token, user: userData } = response.data;
+
+      // 💡 GRAVAÇÃO COM A CHAVE CORRETA EXIGIDA PELO INTERCEPTOR
+      localStorage.setItem('@Redelicias:token', token);
+      localStorage.setItem('@Redelicias:user', JSON.stringify(userData));
+
+      setUser(userData);
+      return response.data;
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Erro ao realizar login.';
+      throw new Error(msg);
+    }
+  };
+
+  // 📝 Função de Registro/Cadastro
+  const register = async (name, email, password) => {
+    try {
+      const response = await api.post('/auth/register', { name, email, password });
+      const { token, user: userData } = response.data;
+
+      // 💡 GRAVAÇÃO COM A CHAVE CORRETA
+      localStorage.setItem('@Redelicias:token', token);
+      localStorage.setItem('@Redelicias:user', JSON.stringify(userData));
+
+      setUser(userData);
+      return response.data;
+    } catch (err) {
+      const msg = err.response?.data?.error || 'Erro ao criar conta.';
+      throw new Error(msg);
+    }
+  };
+
+  // 🚪 Função de Logout
+  const logout = () => {
+    localStorage.removeItem('@Redelicias:token');
+    localStorage.removeItem('@Redelicias:user');
+    setUser(null);
+  };
 
   return (
-    <div className="auth-screen">
-      <div className="auth-card">
-        <div className="auth-brand">
-          Task<span>Flow</span>
-        </div>
-        <div className="auth-sub">
-          {mode === 'login' ? 'Entre para ver seus quadros e tarefas.' : 'Crie sua conta gratuita.'}
-        </div>
-
-        {error && <div className="auth-error">{error}</div>}
-
-        <form onSubmit={handleSubmit}>
-          {mode === 'register' && (
-            <div className="field">
-              <label>Nome</label>
-              <input value={name} onChange={(e) => setName(e.target.value)} required />
-            </div>
-          )}
-          <div className="field">
-            <label>E-mail</label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div className="field">
-            <label>Senha</label>
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </div>
-          <button className="btn" style={{ width: '100%', justifyContent: 'center' }} disabled={busy}>
-            {busy ? 'Aguarde...' : mode === 'login' ? 'Entrar' : 'Criar conta'}
-          </button>
-        </form>
-
-        <div className="auth-toggle">
-          {mode === 'login' ? (
-            <>
-              Ainda não tem conta?{' '}
-              <button onClick={() => setMode('register')}>Criar agora</button>
-            </>
-          ) : (
-            <>
-              Já tem conta?{' '}
-              <button onClick={() => setMode('login')}>Entrar</button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    <AuthContext.Provider value={{ user, login, register, logout, loading }}>
+      {children}
+    </AuthContext.Provider>
   );
 }
+
+export const useAuth = () => useContext(AuthContext);
