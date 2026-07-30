@@ -77,7 +77,7 @@ router.post('/products', async (req, res) => {
   }
 });
 
-// 3. EDITAR PRODUTO (Ajustado)
+// 3. EDITAR PRODUTO
 router.put('/products/:id', async (req, res) => {
   const { name, description, price, cascas, image_url } = req.body;
   const { id } = req.params;
@@ -113,17 +113,17 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
-// 4. EXCLUIR PRODUTO (Com desvinculação em cascata segura)
+// 4. EXCLUIR PRODUTO (Com limpeza de chaves estrangeiras)
 router.delete('/products/:id', async (req, res) => {
   const { id } = req.params;
   try {
-    // A. Apaga a Ficha Técnica / Receita associada a este produto
+    // A. Apaga a Ficha Técnica / Receita associada
     await db.query('DELETE FROM product_ingredients WHERE product_id = $1', [id]);
 
-    // B. Desvincula o produto dos pedidos no Kanban (muda product_id para NULL em vez de apagar os pedidos)
+    // B. Desvincula o produto dos pedidos no Kanban
     await db.query('UPDATE tasks SET product_id = NULL WHERE product_id = $1', [id]);
 
-    // C. Apaga o produto em si
+    // C. Apaga o produto
     const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
     
     if (result.rows.length === 0) {
@@ -330,7 +330,6 @@ router.put('/tasks/:id/move', async (req, res) => {
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
 
-    // Busca detalhes da coluna de destino
     const targetColRes = await db.query('SELECT * FROM columns WHERE id = $1', [column_id]);
     const targetCol = targetColRes.rows[0];
 
@@ -340,10 +339,8 @@ router.put('/tasks/:id/move', async (req, res) => {
       newPosition = posCheck.rows[0].m + 1;
     }
 
-    // Atualiza a posição e a coluna do pedido
     await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
 
-    // 📦 VERIFICAÇÃO DE BAIXA NO ESTOQUE:
     if (targetCol && targetCol.name) {
       const colNameLower = targetCol.name.toLowerCase();
       const isCompletedColumn = colNameLower.includes('conclu') || 
@@ -364,14 +361,36 @@ router.put('/tasks/:id/move', async (req, res) => {
   }
 });
 
-// EXCLUIR TAREFA
+// 🗑️ EXCLUIR TAREFA / PEDIDO (Corrigido com exclusão em cascata)
 router.delete('/tasks/:id', async (req, res) => {
+  const { id } = req.params;
+
   try {
-    await db.query('DELETE FROM tasks WHERE id = $1', [req.params.id]);
-    return res.json({ ok: true });
+    // 1. Limpa os registros de histórico / atividades vinculados a essa tarefa
+    try {
+      await db.query('DELETE FROM task_activities WHERE task_id = $1', [id]);
+    } catch (actErr) {
+      console.warn('⚠️ Nota ao limpar atividades da tarefa:', actErr.message);
+    }
+
+    // 2. Limpa o checklist (subtasks) vinculado a essa tarefa
+    try {
+      await db.query('DELETE FROM subtasks WHERE task_id = $1', [id]);
+    } catch (subErr) {
+      console.warn('⚠️ Nota ao limpar subtarefas da tarefa:', subErr.message);
+    }
+
+    // 3. Exclui o pedido / tarefa principal
+    const result = await db.query('DELETE FROM tasks WHERE id = $1 RETURNING id', [id]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Pedido não encontrado.' });
+    }
+
+    return res.json({ ok: true, message: 'Pedido excluído com sucesso.' });
   } catch (err) {
-    console.error('❌ Erro ao excluir tarefa:', err);
-    return res.status(500).json({ error: 'Erro ao excluir tarefa.' });
+    console.error('❌ Erro crítico ao excluir tarefa:', err);
+    return res.status(500).json({ error: 'Erro ao excluir pedido.' });
   }
 });
 
