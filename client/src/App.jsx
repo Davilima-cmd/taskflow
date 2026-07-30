@@ -16,6 +16,7 @@ import Docs from './pages/Docs.jsx';
 import Chat from './pages/Chat.jsx';
 import Products from './pages/Products.jsx';
 import Stock from './pages/Stock.jsx';
+import Ingredients from './pages/Ingredients.jsx'; // 👈 IMPORTADO AQUI
 import Settings from './pages/Settings';
 import Finance from './pages/Finance';
 import UserControl from './pages/UserControl';
@@ -56,6 +57,7 @@ function Shell() {
         <Route path="/chat" element={<Chat />} />
         <Route path="/products" element={<Products />} />
         <Route path="/stock" element={<Stock />} />
+        <Route path="/ingredients" element={<Ingredients />} /> {/* 👈 ROTA ADICIONADA AQUI */}
         <Route path="/users" element={<UserControl />} />
         <Route path="/finance" element={<Finance />} />
         <Route path="/settings" element={<Settings />} />
