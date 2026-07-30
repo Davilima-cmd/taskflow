@@ -1,14 +1,36 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const db = require('../db');
+const { requireAuth } = require('../middleware/requireAuth');
 
 const router = express.Router();
 
+const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
+const JWT_EXPIRES_IN = '8h';
+
 const PALETTE = ['#6366f1', '#ec4899', '#22c55e', '#f59e0b', '#06b6d4', '#a855f7'];
 
-// Registro de Usuário
+/**
+ * Função utilitária para gerar o Token JWT
+ */
+function generateToken(user) {
+  return jwt.sign(
+    {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      is_admin: user.is_admin
+    },
+    JWT_SECRET,
+    { expiresIn: JWT_EXPIRES_IN }
+  );
+}
+
+// 1. Registro de Usuário (Retorna o Usuário + Token)
 router.post('/register', async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email, password, role } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Preencha nome, e-mail e senha.' });
   }
@@ -20,9 +42,10 @@ router.post('/register', async (req, res) => {
       return res.status(409).json({ error: 'Já existe uma conta com esse e-mail.' });
     }
 
-    const hash = bcrypt.hashSync(password, 10);
+    // Hash assíncrono para melhor performance sob carga
+    const hash = await bcrypt.hash(password, 10);
     const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-    const defaultRole = 'VENDEDOR';
+    const userRole = role || 'VENDEDOR';
 
     const insertQuery = `
       INSERT INTO users (name, email, password_hash, color, role) 
@@ -30,22 +53,26 @@ router.post('/register', async (req, res) => {
       RETURNING id, is_admin
     `;
     
-    const result = await db.query(insertQuery, [name, email, hash, color, defaultRole]);
+    const result = await db.query(insertQuery, [name, email, hash, color, userRole]);
     const newUserId = result.rows[0].id;
-    const isAdmin = result.rows[0].is_admin || false;
+    const isAdmin = result.rows[0].is_admin || userRole === 'ADMIN';
 
-    // Garante que o role seja salvo na sessão
-    const user = { 
+    const userPayload = { 
       id: newUserId, 
       name, 
       email, 
       color, 
-      role: defaultRole, 
+      role: userRole, 
       is_admin: isAdmin 
     };
-    
-    req.session.user = user;
-    return res.json({ user });
+
+    // Gera o Token JWT para o novo usuário registrado
+    const token = generateToken(userPayload);
+
+    return res.status(201).json({ 
+      user: userPayload,
+      token 
+    });
 
   } catch (err) {
     console.error('Erro detalhado no registro:', err);
@@ -53,22 +80,31 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// Login de Usuário
+// 2. Login de Usuário (Gera Token JWT)
 router.post('/login', async (req, res) => {
   const { email, password } = req.body;
+
+  if (!email || !password) {
+    return res.status(400).json({ error: 'E-mail e senha são obrigatórios.' });
+  }
 
   try {
     const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     const row = result.rows[0];
 
-    if (!row || !bcrypt.compareSync(password, row.password_hash)) {
+    if (!row) {
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     }
 
-    // Pega o papel correto do banco de dados (ex: 'ADMIN' ou 'VENDEDOR')
+    // Comparação de senha assíncrona
+    const isPasswordValid = await bcrypt.compare(password, row.password_hash);
+    if (!isPasswordValid) {
+      return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
+    }
+
     const userRole = row.role || (row.is_admin ? 'ADMIN' : 'VENDEDOR');
 
-    const user = { 
+    const userPayload = { 
       id: row.id, 
       name: row.name, 
       email: row.email, 
@@ -77,8 +113,13 @@ router.post('/login', async (req, res) => {
       is_admin: row.is_admin || userRole === 'ADMIN'
     };
 
-    req.session.user = user;
-    return res.json({ user });
+    // Gera o Token JWT
+    const token = generateToken(userPayload);
+
+    return res.json({ 
+      user: userPayload,
+      token 
+    });
 
   } catch (err) {
     console.error('Erro detalhado no login:', err);
@@ -86,18 +127,31 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// Logout
+// 3. Checar Usuário Ativo / Validar Token (/me)
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    // Busca dados atualizados diretamente do banco usando o ID do Token
+    const result = await db.query('SELECT id, name, email, color, role, is_admin FROM users WHERE id = $1', [req.user.id]);
+    const user = result.rows[0];
+
+    if (!user) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    return res.json({ user });
+  } catch (err) {
+    console.error('Erro ao buscar dados do usuário atual:', err);
+    return res.status(500).json({ error: 'Erro ao validar sessão.' });
+  }
+});
+
+// 4. Logout (Instrução para o cliente remover o Token do LocalStorage)
 router.post('/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  return res.json({ ok: true, message: 'Logout realizado com sucesso. Remova o token no cliente.' });
 });
 
-// Checar sessão ativa
-router.get('/me', (req, res) => {
-  res.json({ user: req.session.user || null });
-});
-
-// Listar todos os usuários (incluindo o papel/role de cada um)
-router.get('/users', async (req, res) => {
+// 5. Listar todos os usuários (Protegido por Autenticação)
+router.get('/users', requireAuth, async (req, res) => {
   try {
     const result = await db.query('SELECT id, name, email, color, role, is_admin FROM users ORDER BY id ASC');
     return res.json(result.rows);
