@@ -28,6 +28,7 @@ const safeRequire = (routePath) => {
 const financeRoutes = safeRequire('./routes/finance');
 const ingredientsRoutes = safeRequire('./routes/ingredients');
 const productIngredientsRoutes = safeRequire('./routes/productIngredients');
+const dashboardRoutes = safeRequire('./routes/dashboard'); // 📊 Nova rota do Dashboard
 
 const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
 const PORT = process.env.PORT || 4000;
@@ -70,6 +71,11 @@ app.use('/api/docs', requireAuth, docsRoutes);
 app.use('/api/products', requireAuth, productsRouter);
 app.use('/api/board/products', requireAuth, productsRouter);
 app.use('/api/users', requireAuth, userRoutes);
+
+// 📊 Rota do Dashboard Gerencial (KPIs)
+if (dashboardRoutes) {
+  app.use('/api/dashboard', requireAuth, dashboardRoutes);
+}
 
 // 📦 Rotas do ERP: Estoque e Ficha Técnica
 if (ingredientsRoutes) {
