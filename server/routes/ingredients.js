@@ -1,15 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
-const { requireAuth } = require('../middleware/requireAuth'); // 🛡️ Importação correta
-
-router.use(requireAuth); // 🛡️ Protege as rotas de insumos
 
 // 1. Listar todos os insumos
 router.get('/', async (req, res) => {
   try {
     const result = await db.query('SELECT * FROM ingredients ORDER BY name ASC');
-    return res.json(result.rows);
+    return res.json(result.rows || []);
   } catch (err) {
     console.error('Erro ao buscar insumos:', err);
     return res.status(500).json({ error: 'Erro ao buscar insumos.' });
@@ -35,7 +32,7 @@ router.post('/', async (req, res) => {
       unit || 'g', 
       parseFloat(stock_quantity) || 0, 
       parseFloat(min_stock) || 0, 
-      parseFloat(cost_price ?? unit_cost) || 0.0 // Aceita ambos os nomes do front
+      parseFloat(cost_price ?? unit_cost) || 0.0
     ];
 
     const result = await db.query(query, values);
