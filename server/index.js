@@ -1,13 +1,14 @@
 const express = require('express');
-const session = require('express-session');
 const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const jwt = require('jsonwebtoken');
 
 const db = require('./db');
+const { requireAuth, requireRole } = require('./middleware/requireAuth');
 
-// Importações de rotas
+// Importações de rotas principais
 const authRoutes = require('./routes/auth');
 const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
@@ -25,13 +26,16 @@ const safeRequire = (routePath) => {
 };
 
 const financeRoutes = safeRequire('./routes/finance');
-
-// 📦 NOVAS ROTAS DO ERP (Passo 2)
 const ingredientsRoutes = safeRequire('./routes/ingredients');
 const productIngredientsRoutes = safeRequire('./routes/productIngredients');
 
+const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
+const PORT = process.env.PORT || 4000;
+
 const app = express();
 const server = http.createServer(app);
+
+// Configuração do Socket.io para comunicação em tempo real
 const io = new Server(server, { 
   cors: { 
     origin: process.env.CLIENT_URL || 'http://localhost:5173', 
@@ -39,56 +43,28 @@ const io = new Server(server, {
   } 
 });
 
-const PORT = process.env.PORT || 4000;
-const sessionMiddleware = session({
-  secret: 'taskflow-super-secret-troque-isso-em-producao',
-  resave: false,
-  saveUninitialized: false,
-  cookie: { maxAge: 1000 * 60 * 60 * 24 * 7 }, // 7 dias
-});
-
+// Middleware de CORS
 app.use(cors({ 
   origin: process.env.CLIENT_URL || 'http://localhost:5173', 
   credentials: true 
 }));
 
-// Aumento do limite para aceitar envio de fotos (Base64) de até 50MB
+// Aumento do limite para upload de imagens / arquivos (Base64 até 50MB)
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-app.use(sessionMiddleware);
+// Servir arquivos estáticos
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
-
-// Servir os ficheiros estáticos do React
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
-// 🛡️ Middlewares de Controle de Acesso (RBAC)
-const requireAuth = (req, res, next) => {
-  if (!req.session || !req.session.user) {
-    return res.status(401).json({ error: 'Sessão não encontrada. Faça login para continuar.' });
-  }
-  next();
-};
+// ----------------------------------------------------------------------------
+// 📌 ROTAS DA API REST (JWT PROTECTED)
+// ----------------------------------------------------------------------------
 
-const requireAdmin = (req, res, next) => {
-  if (!req.session || !req.session.user) {
-    return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.' });
-  }
-
-  const u = req.session.user;
-  const isAdmin = u.is_admin || u.role === 'ADMIN' || u.role === 'admin';
-
-  if (!isAdmin) {
-    return res.status(403).json({ error: 'Acesso negado. Apenas administradores têm permissão para esta ação.' });
-  }
-
-  next();
-};
-
-// 📌 Rotas Públicas (Autenticação)
+// 🟢 Rota Pública (Login, Cadastro e /me)
 app.use('/api/auth', authRoutes);
 
-// 📌 Rotas Protegidas (Exigem Login)
+// 🔒 Rotas Protegidas (Exigem Token JWT Válido)
 app.use('/api/board', requireAuth, boardRoutes);
 app.use('/api/docs', requireAuth, docsRoutes);
 app.use('/api/products', requireAuth, productsRouter);
@@ -103,91 +79,12 @@ if (productIngredientsRoutes) {
   app.use('/api/product-ingredients', requireAuth, productIngredientsRoutes);
 }
 
-// 🚨 ROTA RESTRITA: Apenas ADMIN pode acessar o Financeiro
+// 👑 ROTA RESTRITA: Módulo Financeiro exclusivo para ADMIN / GERENTE
 if (financeRoutes) {
-  app.use('/api/finance', requireAuth, requireAdmin, financeRoutes);
+  app.use('/api/finance', requireAuth, requireRole(['ADMIN', 'GERENTE']), financeRoutes);
 }
 
-// Qualquer outra rota entrega o index.html do React (SPA)
-app.get('*', (req, res) => {
-  if (!req.path.startsWith('/api')) {
-    res.sendFile(path.join(__dirname, '../client/dist/index.html'), (err) => {
-      if (err) res.status(404).send('Build do React não encontrado.');
-    });
-  }
-});
-
-// Compartilha a sessão do Express com o Socket.io
-io.engine.use(sessionMiddleware);
-
-io.on('connection', (socket) => {
-  const session = socket.request.session;
-
-  socket.on('join', (channel) => {
-    socket.join(channel);
-  });
-
-  // Suporte a envio de fotos/ficheiros no Chat
-  socket.on('chat:message', async ({ channel, content, file }) => {
-    const user = session.user;
-    if (!user || (!content && !file)) return;
-
-    const targetChannel = channel || 'geral';
-    const textContent = content ? content.trim() : '';
-
-    try {
-      let insertedId = Date.now();
-
-      try {
-        const insertQuery = `
-          INSERT INTO messages (channel, user_id, content) 
-          VALUES ($1, $2, $3) 
-          RETURNING id
-        `;
-        const res = await db.query(insertQuery, [targetChannel, user.id, textContent]);
-        insertedId = res.rows[0].id;
-      } catch (dbErr) {
-        console.warn('⚠️ Nota da base de dados:', dbErr.message);
-      }
-
-      const message = {
-        id: insertedId,
-        channel: targetChannel,
-        content: textContent,
-        file: file || null,
-        user_id: user.id,
-        user_name: user.name,
-        user_color: user.color,
-        created_at: new Date().toISOString(),
-      };
-
-      io.to(targetChannel).emit('chat:message', message);
-    } catch (err) {
-      console.error('❌ Erro ao processar mensagem no chat:', err);
-    }
-  });
-
-  // 🗑️ Exclusão de mensagens em tempo real
-  socket.on('chat:delete', async ({ id, channel }) => {
-    const user = session.user;
-    if (!user || !id) return;
-
-    try {
-      try {
-        const deleteQuery = `DELETE FROM messages WHERE id = $1 AND user_id = $2`;
-        await db.query(deleteQuery, [id, user.id]);
-      } catch (dbErr) {
-        console.warn('⚠️ Nota ao deletar do banco:', dbErr.message);
-      }
-
-      // Notifica todos na sala que a mensagem foi removida
-      io.to(channel || 'geral').emit('chat:deleted', { id });
-    } catch (err) {
-      console.error('❌ Erro ao deletar mensagem:', err);
-    }
-  });
-});
-
+// 💬 Histórico do Chat em Tempo Real
 app.get('/api/chat/:channel/history', requireAuth, async (req, res) => {
   try {
     const historyQuery = `
@@ -207,6 +104,102 @@ app.get('/api/chat/:channel/history', requireAuth, async (req, res) => {
   }
 });
 
+// SPA Catch-All: Entrega o index.html do React para qualquer rota do front-end
+app.get('*', (req, res) => {
+  if (!req.path.startsWith('/api')) {
+    res.sendFile(path.join(__dirname, '../client/dist/index.html'), (err) => {
+      if (err) res.status(404).send('Build do React não encontrado.');
+    });
+  }
+});
+
+// ----------------------------------------------------------------------------
+// ⚡ WEBSOCKETS (SOCKET.IO COM AUTENTICAÇÃO JWT)
+// ----------------------------------------------------------------------------
+
+// Middleware de Autenticação JWT para WebSockets
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1];
+
+  if (!token) {
+    return next(new Error('Autenticação WebSocket negada. Token não fornecido.'));
+  }
+
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    socket.user = decoded; // Injeta os dados do usuário no Socket
+    next();
+  } catch (err) {
+    return next(new Error('Token WebSocket inválido ou expirado.'));
+  }
+});
+
+io.on('connection', (socket) => {
+  const user = socket.user;
+
+  socket.on('join', (channel) => {
+    socket.join(channel);
+  });
+
+  // Envio de Mensagem / Arquivos no Chat
+  socket.on('chat:message', async ({ channel, content, file }) => {
+    if (!user || (!content && !file)) return;
+
+    const targetChannel = channel || 'geral';
+    const textContent = content ? content.trim() : '';
+
+    try {
+      let insertedId = Date.now();
+
+      try {
+        const insertQuery = `
+          INSERT INTO messages (channel, user_id, content) 
+          VALUES ($1, $2, $3) 
+          RETURNING id
+        `;
+        const dbRes = await db.query(insertQuery, [targetChannel, user.id, textContent]);
+        insertedId = dbRes.rows[0].id;
+      } catch (dbErr) {
+        console.warn('⚠️ Nota da base de dados no chat:', dbErr.message);
+      }
+
+      const message = {
+        id: insertedId,
+        channel: targetChannel,
+        content: textContent,
+        file: file || null,
+        user_id: user.id,
+        user_name: user.name,
+        user_color: user.color || '#e11d48',
+        created_at: new Date().toISOString(),
+      };
+
+      io.to(targetChannel).emit('chat:message', message);
+    } catch (err) {
+      console.error('❌ Erro ao processar mensagem no chat:', err);
+    }
+  });
+
+  // Exclusão de mensagens em tempo real
+  socket.on('chat:delete', async ({ id, channel }) => {
+    if (!user || !id) return;
+
+    try {
+      try {
+        const deleteQuery = `DELETE FROM messages WHERE id = $1 AND user_id = $2`;
+        await db.query(deleteQuery, [id, user.id]);
+      } catch (dbErr) {
+        console.warn('⚠️ Nota ao deletar do banco:', dbErr.message);
+      }
+
+      io.to(channel || 'geral').emit('chat:deleted', { id });
+    } catch (err) {
+      console.error('❌ Erro ao deletar mensagem:', err);
+    }
+  });
+});
+
+// Inicialização do Servidor
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Red'elicias server a rodar com sucesso na porta ${PORT}!`);
+  console.log(`🚀 Red'elicias ERP Server rodando na porta ${PORT}!`);
 });
