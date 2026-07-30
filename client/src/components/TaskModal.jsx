@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import api from '../services/api'; // 👈 1. Importado a sua instância do Axios com Interceptors
 
 export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   // Estados para o Pedido Principal
@@ -27,19 +28,14 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Carrega produtos cadastrados
-        const resProds = await fetch('/api/board/products', { credentials: 'include' });
-        if (resProds.ok) {
-          const data = await resProds.json();
-          setProducts(data || []);
-        }
+        // Carrega produtos cadastrados (O 'api' injeta o token automaticamente)
+        const resProds = await api.get('/board/products');
+        setProducts(resProds.data || []);
 
         // Se for edição de tarefa existente, carrega as atividades/histórico
         if (task?.id) {
-          const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
-          if (resAct.ok) {
-            setActivities(await resAct.json());
-          }
+          const resAct = await api.get(`/board/tasks/${task.id}/activities`);
+          setActivities(resAct.data || []);
         }
       } catch (err) {
         console.error('❌ Erro no carregamento de dados do modal:', err);
@@ -72,29 +68,21 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
       priority
     };
 
-    const url = task ? `/api/board/tasks/${task.id}` : '/api/board/tasks';
-    const method = task ? 'PUT' : 'POST';
-
     try {
-      const res = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyData),
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        onSave();
+      if (task?.id) {
+        await api.put(`/board/tasks/${task.id}`, bodyData);
       } else {
-        alert('Erro ao salvar o pedido');
+        await api.post('/board/tasks', bodyData);
       }
+      onSave();
     } catch (err) {
       console.error('Erro ao submeter pedido:', err);
+      alert('Erro ao salvar o pedido.');
     }
   };
 
   /* ==========================================================================
-     🗑️ EXCLUSÃO DE PEDIDO
+     🗑️ EXCLUSÃO DE PEDIDO (CORRIGIDO)
      ========================================================================== */
   const handleDeleteTask = async () => {
     if (!task?.id) return;
@@ -108,49 +96,33 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     setIsDeleting(true);
 
     try {
-      const res = await fetch(`/api/board/tasks/${task.id}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        onSave(); // Recarrega o quadro e fecha o modal
-      } else {
-        alert('Erro ao excluir o pedido. Tente novamente.');
-      }
+      // Usando 'api.delete' -> envia o Bearer Token do localStorage no Header!
+      await api.delete(`/board/tasks/${task.id}`);
+      onSave(); // Recarrega o quadro e fecha o modal
     } catch (err) {
       console.error('❌ Erro ao excluir pedido:', err);
-      alert('Erro de conexão ao excluir o pedido.');
+      const errorMsg = err.response?.data?.error || 'Erro ao excluir o pedido. Tente novamente.';
+      alert(errorMsg);
     } finally {
       setIsDeleting(false);
     }
   };
 
   /* ==========================================================================
-     ⚙️ FUNÇÕES DE SUBTAREFAS (CLICKUP CHECKLIST)
+     ⚙️ FUNÇÕES DE SUBTAREFAS (CHECKLIST)
      ========================================================================== */
-  
   const handleAddSubtask = async (e) => {
     e.preventDefault();
     if (!newSubtaskTitle.trim() || !task?.id) return;
 
     try {
-      const res = await fetch(`/api/board/tasks/${task.id}/subtasks`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: newSubtaskTitle }),
-        credentials: 'include'
-      });
+      const res = await api.post(`/board/tasks/${task.id}/subtasks`, { title: newSubtaskTitle });
+      setSubtasks([...subtasks, res.data]);
+      setNewSubtaskTitle('');
 
-      if (res.ok) {
-        const newSub = await res.json();
-        setSubtasks([...subtasks, newSub]);
-        setNewSubtaskTitle('');
-        
-        // Atualiza atividades localmente para feedback instantâneo
-        const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
-        if (resAct.ok) setActivities(await resAct.json());
-      }
+      // Atualiza atividades localmente
+      const resAct = await api.get(`/board/tasks/${task.id}/activities`);
+      setActivities(resAct.data || []);
     } catch (err) {
       console.error('Erro ao adicionar subtarefa:', err);
     }
@@ -158,19 +130,11 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
 
   const handleToggleSubtask = async (subtaskId, isCompleted) => {
     try {
-      const res = await fetch(`/api/board/subtasks/${subtaskId}/toggle`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_completed: !isCompleted }),
-        credentials: 'include'
-      });
+      await api.put(`/board/subtasks/${subtaskId}/toggle`, { is_completed: !isCompleted });
+      setSubtasks(subtasks.map(st => st.id === subtaskId ? { ...st, is_completed: !isCompleted } : st));
 
-      if (res.ok) {
-        setSubtasks(subtasks.map(st => st.id === subtaskId ? { ...st, is_completed: !isCompleted } : st));
-        
-        const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
-        if (resAct.ok) setActivities(await resAct.json());
-      }
+      const resAct = await api.get(`/board/tasks/${task.id}/activities`);
+      setActivities(resAct.data || []);
     } catch (err) {
       console.error('Erro ao alternar subtarefa:', err);
     }
@@ -178,17 +142,11 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
 
   const handleDeleteSubtask = async (subtaskId) => {
     try {
-      const res = await fetch(`/api/board/subtasks/${subtaskId}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
+      await api.delete(`/board/subtasks/${subtaskId}`);
+      setSubtasks(subtasks.filter(st => st.id !== subtaskId));
 
-      if (res.ok) {
-        setSubtasks(subtasks.filter(st => st.id !== subtaskId));
-        
-        const resAct = await fetch(`/api/board/tasks/${task.id}/activities`, { credentials: 'include' });
-        if (resAct.ok) setActivities(await resAct.json());
-      }
+      const resAct = await api.get(`/board/tasks/${task.id}/activities`);
+      setActivities(resAct.data || []);
     } catch (err) {
       console.error('Erro ao deletar subtarefa:', err);
     }
@@ -294,7 +252,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
 
           </form>
 
-          {/* Painel ClickUp de Subtarefas e Atividades (Direita - Apenas modo Edição) */}
+          {/* Painel de Subtarefas e Atividades (Direita) */}
           {task && (
             <div style={{ width: '340px', borderLeft: '1px solid var(--line)', paddingLeft: '24px', display: 'flex', flexDirection: 'column', gap: '20px', maxHeight: '550px', overflowY: 'auto' }}>
               
@@ -304,7 +262,6 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
                   Checklist de Produção
                 </h4>
                 
-                {/* Lista de Subtarefas */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '12px' }}>
                   {subtasks.map(st => (
                     <div key={st.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', background: '#f8fafc', borderRadius: '6px', border: '1px solid var(--line)' }}>
@@ -325,7 +282,6 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
                   )}
                 </div>
 
-                {/* Adicionar Subtarefa */}
                 <form onSubmit={handleAddSubtask} style={{ display: 'flex', gap: '6px' }}>
                   <input 
                     type="text" 
