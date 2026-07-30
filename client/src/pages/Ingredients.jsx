@@ -39,8 +39,9 @@ export default function Ingredients() {
       setEditingIngredient(ing);
       setName(ing.name || '');
       setUnit(ing.unit || 'g');
-      setUnitCost(ing.unit_cost ?? ing.cost || '');
-      setStockQuantity(ing.stock_quantity ?? ing.stock || '');
+      // 🛠️ CORRIGIDO: Parênteses adicionados para evitar conflito entre ?? e ||
+      setUnitCost((ing.unit_cost ?? ing.cost) || '');
+      setStockQuantity((ing.stock_quantity ?? ing.stock) || '');
       setMinStock(ing.min_stock ?? '');
     } else {
       setEditingIngredient(null);
