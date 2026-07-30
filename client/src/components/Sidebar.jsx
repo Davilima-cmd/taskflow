@@ -1,4 +1,4 @@
-// Red'elicias Sidebar Component - Liquid Glass Style (com Suporte a RBAC, Estoque e Logo)
+// Red'elicias Sidebar Component - Liquid Glass Style (com Suporte a RBAC, Estoque, Insumos e Logo)
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -133,6 +133,15 @@ export default function Sidebar() {
             title={isCollapsed ? "Estoque" : ""}
           >
             📦 {!isCollapsed && ' Estoque'}
+          </NavLink>
+
+          {/* 🧪 Módulo Insumos / Materiais */}
+          <NavLink 
+            to="/ingredients" 
+            className={({ isActive }) => 'sidebar-link' + (isActive ? ' active' : '')}
+            title={isCollapsed ? "Insumos" : ""}
+          >
+            🧪 {!isCollapsed && ' Insumos'}
           </NavLink>
 
           <NavLink 
