@@ -10,9 +10,8 @@ const { requireAuth, requireRole } = require('./middleware/requireAuth');
 
 // Importações de rotas principais
 const authRoutes = require('./routes/auth');
-const boardRoutes = require('./routes/board');
+const boardRoutes = require('./routes/board'); // 💡 Contém /products, /tasks, /columns, etc.
 const docsRoutes = require('./routes/docs');
-const productsRouter = require('./routes/products');
 const userRoutes = require('./routes/user');
 
 // Função auxiliar para carregar rotas opcionais com segurança
@@ -28,7 +27,7 @@ const safeRequire = (routePath) => {
 const financeRoutes = safeRequire('./routes/finance');
 const ingredientsRoutes = safeRequire('./routes/ingredients');
 const productIngredientsRoutes = safeRequire('./routes/productIngredients');
-const dashboardRoutes = safeRequire('./routes/dashboard'); // 📊 Nova rota do Dashboard
+const dashboardRoutes = safeRequire('./routes/dashboard');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
 const PORT = process.env.PORT || 4000;
@@ -67,9 +66,8 @@ app.use('/api/auth', authRoutes);
 
 // 🔒 Rotas Protegidas (Exigem Token JWT Válido)
 app.use('/api/board', requireAuth, boardRoutes);
+app.use('/api/products', requireAuth, boardRoutes); // 💡 Mapeia /api/products para utilizar boardRoutes também
 app.use('/api/docs', requireAuth, docsRoutes);
-app.use('/api/products', requireAuth, productsRouter);
-app.use('/api/board/products', requireAuth, productsRouter);
 app.use('/api/users', requireAuth, userRoutes);
 
 // 📊 Rota do Dashboard Gerencial (KPIs)
