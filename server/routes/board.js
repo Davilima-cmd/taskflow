@@ -176,7 +176,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// CRIAR TAREFA / PEDIDO (RESISTENTE A FALHAS DE COLUNAS NO BANCO)
+// CRIAR TAREFA / PEDIDO
 router.post('/tasks', async (req, res) => {
   const { 
     column_id, title, description, priority, due_date, assignee_id,
@@ -208,7 +208,6 @@ router.post('/tasks', async (req, res) => {
 
     let newTaskId;
 
-    // Tenta gravar com todos os campos extras
     try {
       const fullInsertQuery = `
         INSERT INTO tasks (
@@ -228,7 +227,6 @@ router.post('/tasks', async (req, res) => {
     } catch (insertErr) {
       console.warn('⚠️ Erro ao inserir com colunas estendidas, tentando inserção simples:', insertErr.message);
       
-      // Fallback: Inserção simples caso as colunas de confeitaria não existam no banco
       const simpleInsertQuery = `
         INSERT INTO tasks (board_id, column_id, title, description, priority, due_date, assignee_id, position)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -288,7 +286,6 @@ router.put('/tasks/:id', async (req, res) => {
         forma_pagamento ?? task.forma_pagamento, vendedor ?? task.vendedor, product_id ?? task.product_id, req.params.id
       ]);
     } catch (upErr) {
-      // Update simples de emergência
       const simpleUpdateQuery = `
         UPDATE tasks SET title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5 WHERE id = $6
       `;
@@ -304,7 +301,7 @@ router.put('/tasks/:id', async (req, res) => {
   }
 });
 
-// MOVER TAREFA (DRAG AND DROP) + BAIXA NO ESTOQUE AO CONCLUIR
+// 🔄 MOVER TAREFA (DRAG AND DROP) + BAIXA NO ESTOQUE AO CONCLUIR
 router.put('/tasks/:id/move', async (req, res) => {
   const { column_id, position } = req.body;
 
@@ -317,13 +314,33 @@ router.put('/tasks/:id/move', async (req, res) => {
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
 
+    // Busca detalhes da coluna de destino
+    const targetColRes = await db.query('SELECT * FROM columns WHERE id = $1', [column_id]);
+    const targetCol = targetColRes.rows[0];
+
     let newPosition = position;
     if (newPosition === undefined || newPosition === null) {
       const posCheck = await db.query('SELECT COALESCE(MAX(position), -1) as m FROM tasks WHERE column_id = $1', [column_id]);
       newPosition = posCheck.rows[0].m + 1;
     }
 
+    // Atualiza a posição e a coluna do pedido
     await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
+
+    // 📦 VERIFICAÇÃO DE BAIXA NO ESTOQUE:
+    // Se a coluna destino indicar conclusão e a tarefa tiver um produto associado
+    if (targetCol && targetCol.name) {
+      const colNameLower = targetCol.name.toLowerCase();
+      const isCompletedColumn = colNameLower.includes('conclu') || 
+                                colNameLower.includes('pronto') || 
+                                colNameLower.includes('entregue') || 
+                                colNameLower.includes('finaliz');
+
+      if (isCompletedColumn && task.product_id) {
+        const itemQuantity = Number(task.quantidade) || 1;
+        await deductStockForProduct(task.product_id, itemQuantity);
+      }
+    }
 
     return res.json({ ok: true });
   } catch (err) {
