@@ -8,7 +8,7 @@ import { ThemeProvider } from './context/ThemeContext.jsx';
 // Layout do Design System
 import Layout from './components/Layout.jsx';
 
-// Páginas
+// Páginas (Garantindo extensão .jsx em todas)
 import Login from './pages/Login.jsx';
 import Board from './pages/Board.jsx';
 import Tasks from './pages/Tasks.jsx';
@@ -16,10 +16,10 @@ import Docs from './pages/Docs.jsx';
 import Chat from './pages/Chat.jsx';
 import Products from './pages/Products.jsx';
 import Stock from './pages/Stock.jsx';
-import Ingredients from './pages/Ingredients.jsx'; // 👈 IMPORTADO AQUI
-import Settings from './pages/Settings';
-import Finance from './pages/Finance';
-import UserControl from './pages/UserControl';
+import Ingredients from './pages/Ingredients.jsx';
+import Settings from './pages/Settings.jsx';     // 👈 Adicionado .jsx
+import Finance from './pages/Finance.jsx';       // 👈 Adicionado .jsx
+import UserControl from './pages/UserControl.jsx'; // 👈 Adicionado .jsx
 
 function Shell() {
   const { user, loading } = useAuth();
@@ -57,7 +57,7 @@ function Shell() {
         <Route path="/chat" element={<Chat />} />
         <Route path="/products" element={<Products />} />
         <Route path="/stock" element={<Stock />} />
-        <Route path="/ingredients" element={<Ingredients />} /> {/* 👈 ROTA ADICIONADA AQUI */}
+        <Route path="/ingredients" element={<Ingredients />} />
         <Route path="/users" element={<UserControl />} />
         <Route path="/finance" element={<Finance />} />
         <Route path="/settings" element={<Settings />} />
