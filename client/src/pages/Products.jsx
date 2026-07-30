@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import RecipeModal from '../components/RecipeModal'; // Modal de Ficha Técnica / Receita
+import api from '../services/api';
+import RecipeModal from '../components/RecipeModal';
 
 export default function Products() {
   const [products, setProducts] = useState([]);
@@ -17,13 +17,16 @@ export default function Products() {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
+  const [costPrice, setCostPrice] = useState('');
+  const [stockQuantity, setStockQuantity] = useState('');
+  const [minStock, setMinStock] = useState('');
   const [image, setImage] = useState('');
 
   // Carrega produtos
   const fetchProducts = async () => {
     try {
       setLoading(true);
-      const res = await axios.get('/api/products');
+      const res = await api.get('/products');
       setProducts(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Erro ao buscar produtos:', err);
@@ -36,7 +39,7 @@ export default function Products() {
     fetchProducts();
   }, []);
 
-  // Manipulação do Upload da Foto (converte para Base64 para persistir)
+  // Manipulação do Upload da Foto (converte para Base64)
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -48,7 +51,7 @@ export default function Products() {
 
     const reader = new FileReader();
     reader.onloadend = () => {
-      setImage(reader.result); // Salva a imagem convertida
+      setImage(reader.result);
     };
     reader.readAsDataURL(file);
   };
@@ -59,12 +62,18 @@ export default function Products() {
       setName(prod.name || '');
       setCategory(prod.category || '');
       setPrice(prod.price || '');
+      setCostPrice(prod.cost_price || '');
+      setStockQuantity(prod.stock_quantity ?? '');
+      setMinStock(prod.min_stock ?? '');
       setImage(prod.image || prod.image_url || '');
     } else {
       setEditingProduct(null);
       setName('');
       setCategory('');
       setPrice('');
+      setCostPrice('');
+      setStockQuantity('');
+      setMinStock('');
       setImage('');
     }
     setIsFormOpen(true);
@@ -81,14 +90,17 @@ export default function Products() {
       name,
       category,
       price: parseFloat(price),
-      image // Imagem em Base64 para ficar salva no banco
+      cost_price: costPrice ? parseFloat(costPrice) : 0,
+      stock_quantity: stockQuantity !== '' ? parseInt(stockQuantity, 10) : 0,
+      min_stock: minStock !== '' ? parseInt(minStock, 10) : 0,
+      image
     };
 
     try {
       if (editingProduct) {
-        await axios.put(`/api/products/${editingProduct.id}`, payload);
+        await api.put(`/products/${editingProduct.id}`, payload);
       } else {
-        await axios.post('/api/products', payload);
+        await api.post('/products', payload);
       }
       setIsFormOpen(false);
       fetchProducts();
@@ -100,7 +112,7 @@ export default function Products() {
   const handleDelete = async (id, prodName) => {
     if (!window.confirm(`Deseja remover o produto "${prodName}"?`)) return;
     try {
-      await axios.delete(`/api/products/${id}`);
+      await api.delete(`/products/${id}`);
       fetchProducts();
     } catch (err) {
       alert('Erro ao excluir produto.');
@@ -118,102 +130,132 @@ export default function Products() {
   return (
     <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
       {/* Cabeçalho */}
-      <div className="page-header">
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
         <div>
-          <h1 className="page-title">🍓 Catálogo de Produtos</h1>
-          <p className="page-subtitle">Gerencie os produtos, preços e fotos da Red'elicias</p>
+          <h1 className="page-title" style={{ fontSize: '24px', fontWeight: 'bold' }}>🍓 Catálogo de Produtos</h1>
+          <p className="page-subtitle" style={{ opacity: 0.7 }}>Gerencie o catálogo, preços, custos de produção e fichas técnicas</p>
         </div>
 
-        <button onClick={() => handleOpenForm()} className="btn">
-          <span style={{ fontSize: '18px', lineHeight: 1 }}>+</span> Novo Produto
+        <button onClick={() => handleOpenForm()} className="btn" style={{ backgroundColor: '#e11d48', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>
+          + Novo Produto
         </button>
       </div>
 
       {/* Formulário Inline / Expansível */}
       {isFormOpen && (
-        <div className="card" style={{ marginBottom: '24px', padding: '20px' }}>
-          <h2 style={{ fontSize: '15px', fontWeight: 700, marginBottom: '16px', color: 'var(--accent)' }}>
+        <div className="card" style={{ marginBottom: '24px', padding: '20px', background: 'rgba(255, 255, 255, 0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '12px' }}>
+          <h2 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '16px', color: '#f43f5e' }}>
             {editingProduct ? '✏️ Editar Produto' : '✨ Cadastrar Novo Produto'}
           </h2>
 
-          <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', alignItems: 'end' }}>
+          <form onSubmit={handleSave} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', alignItems: 'end' }}>
             <div className="field">
-              <label style={{ fontSize: '12px', color: 'var(--ink-soft)' }}>Nome do Produto</label>
+              <label style={{ fontSize: '12px', opacity: 0.8, display: 'block', marginBottom: '4px' }}>Nome do Produto</label>
               <input 
                 type="text" 
-                placeholder="Ex: Torta de Morango Specia"
+                placeholder="Ex: Torta de Morango Especial"
                 value={name} 
                 onChange={(e) => setName(e.target.value)} 
+                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.2)', color: '#fff' }}
               />
             </div>
 
             <div className="field">
-              <label style={{ fontSize: '12px', color: 'var(--ink-soft)' }}>Categoria</label>
+              <label style={{ fontSize: '12px', opacity: 0.8, display: 'block', marginBottom: '4px' }}>Categoria</label>
               <input 
                 type="text" 
                 placeholder="Ex: Tortas, Doces, Bebidas"
                 value={category} 
                 onChange={(e) => setCategory(e.target.value)} 
+                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.2)', color: '#fff' }}
               />
             </div>
 
             <div className="field">
-              <label style={{ fontSize: '12px', color: 'var(--ink-soft)' }}>Preço (R$)</label>
+              <label style={{ fontSize: '12px', opacity: 0.8, display: 'block', marginBottom: '4px' }}>Preço Venda (R$)</label>
               <input 
                 type="number" 
                 step="0.01" 
                 placeholder="0.00"
                 value={price} 
                 onChange={(e) => setPrice(e.target.value)} 
+                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.2)', color: '#fff' }}
               />
             </div>
 
             <div className="field">
-              <label style={{ fontSize: '12px', color: 'var(--ink-soft)' }}>Foto do Produto</label>
+              <label style={{ fontSize: '12px', opacity: 0.8, display: 'block', marginBottom: '4px' }}>Preço Custo (R$)</label>
+              <input 
+                type="number" 
+                step="0.01" 
+                placeholder="0.00"
+                value={costPrice} 
+                onChange={(e) => setCostPrice(e.target.value)} 
+                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.2)', color: '#fff' }}
+              />
+            </div>
+
+            <div className="field">
+              <label style={{ fontSize: '12px', opacity: 0.8, display: 'block', marginBottom: '4px' }}>Qtd. Estoque</label>
+              <input 
+                type="number" 
+                placeholder="0"
+                value={stockQuantity} 
+                onChange={(e) => setStockQuantity(e.target.value)} 
+                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.2)', color: '#fff' }}
+              />
+            </div>
+
+            <div className="field">
+              <label style={{ fontSize: '12px', opacity: 0.8, display: 'block', marginBottom: '4px' }}>Foto do Produto</label>
               <input 
                 type="file" 
                 accept="image/*"
                 onChange={handleImageUpload} 
-                style={{ fontSize: '12px' }}
+                style={{ fontSize: '12px', width: '100%' }}
               />
             </div>
 
-            {/* Prévia da Foto */}
             {image && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <img src={image} alt="Preview" style={{ width: '44px', height: '44px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--glass-border)' }} />
+                <img src={image} alt="Preview" style={{ width: '40px', height: '40px', borderRadius: '6px', objectFit: 'cover' }} />
                 <button type="button" onClick={() => setImage('')} style={{ background: 'none', border: 'none', color: '#f43f5e', cursor: 'pointer', fontSize: '12px' }}>
-                  Remover Foto
+                  Remover
                 </button>
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button type="submit" className="btn">Salvar</button>
-              <button type="button" onClick={() => setIsFormOpen(false)} className="btn-ghost">Cancelar</button>
+            <div style={{ display: 'flex', gap: '8px', gridColumn: '1 / -1', justifyContent: 'flex-end', marginTop: '10px' }}>
+              <button type="button" onClick={() => setIsFormOpen(false)} className="btn-ghost" style={{ padding: '8px 16px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}>
+                Cancelar
+              </button>
+              <button type="submit" className="btn" style={{ padding: '8px 16px', background: '#e11d48', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: '600' }}>
+                Salvar Produto
+              </button>
             </div>
           </form>
         </div>
       )}
 
       {/* Barra de Pesquisa */}
-      <div style={{ marginBottom: '20px', maxWidth: '420px' }} className="field">
+      <div style={{ marginBottom: '20px', maxWidth: '420px' }}>
         <input 
           type="text" 
           placeholder="Pesquisar produto ou categoria..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
+          style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.03)', color: '#fff' }}
         />
       </div>
 
       {/* Tabela de Produtos */}
-      <div className="card" style={{ overflowX: 'auto', padding: 0 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '650px' }}>
+      <div className="card" style={{ overflowX: 'auto', padding: 0, background: 'rgba(255, 255, 255, 0.02)', border: '1px solid rgba(255, 255, 255, 0.06)', borderRadius: '12px' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '700px' }}>
           <thead>
             <tr style={{ 
-              borderBottom: '1px solid var(--glass-border)', 
+              borderBottom: '1px solid rgba(255, 255, 255, 0.08)', 
               background: 'rgba(255, 255, 255, 0.02)',
-              color: 'var(--ink-soft)',
+              opacity: 0.7,
               fontSize: '11px',
               textTransform: 'uppercase',
               letterSpacing: '0.05em'
@@ -221,35 +263,40 @@ export default function Products() {
               <th style={{ padding: '16px' }}>Foto</th>
               <th style={{ padding: '16px' }}>Produto</th>
               <th style={{ padding: '16px' }}>Categoria</th>
-              <th style={{ padding: '16px' }}>Preço</th>
+              <th style={{ padding: '16px' }}>Custo</th>
+              <th style={{ padding: '16px' }}>Venda</th>
+              <th style={{ padding: '16px' }}>Estoque</th>
               <th style={{ padding: '16px', textAlign: 'center' }}>Ações</th>
             </tr>
           </thead>
           <tbody style={{ fontSize: '13.5px' }}>
             {loading ? (
               <tr>
-                <td colSpan="5" style={{ padding: '32px', textAlign: 'center', color: 'var(--ink-soft)' }}>
+                <td colSpan="7" style={{ padding: '32px', textAlign: 'center', opacity: 0.6 }}>
                   Carregando produtos...
                 </td>
               </tr>
             ) : filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan="5" style={{ padding: '32px', textAlign: 'center', color: 'var(--ink-soft)' }}>
+                <td colSpan="7" style={{ padding: '32px', textAlign: 'center', opacity: 0.6 }}>
                   Nenhum produto cadastrado.
                 </td>
               </tr>
             ) : (
               filteredProducts.map((p) => {
                 const imgUrl = p.image || p.image_url;
+                const cost = Number(p.cost_price || 0);
+                const priceVal = Number(p.price || 0);
+                const margin = priceVal > 0 && cost > 0 ? (((priceVal - cost) / priceVal) * 100).toFixed(0) : null;
+
                 return (
-                  <tr key={p.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                    {/* Foto do Produto */}
+                  <tr key={p.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
                     <td style={{ padding: '12px 16px' }}>
                       {imgUrl ? (
                         <img 
                           src={imgUrl} 
                           alt={p.name} 
-                          style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'cover', border: '1px solid var(--glass-border)' }} 
+                          style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'cover' }} 
                         />
                       ) : (
                         <div style={{ 
@@ -267,41 +314,52 @@ export default function Products() {
                       )}
                     </td>
 
-                    {/* Nome */}
-                    <td style={{ padding: '12px 16px', fontWeight: 600, color: 'var(--ink)' }}>
+                    <td style={{ padding: '12px 16px', fontWeight: 600 }}>
                       {p.name}
+                      {margin && (
+                        <span style={{ display: 'block', fontSize: '10px', color: '#10b981', fontWeight: 'normal' }}>
+                          Margem: ~{margin}%
+                        </span>
+                      )}
                     </td>
 
-                    {/* Categoria */}
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{
                         padding: '4px 10px',
-                        borderRadius: '8px',
+                        borderRadius: '6px',
                         fontSize: '11px',
-                        fontWeight: 600,
                         background: 'rgba(255, 255, 255, 0.06)',
-                        color: 'var(--ink-soft)',
-                        border: '1px solid var(--glass-border)'
+                        border: '1px solid rgba(255, 255, 255, 0.08)'
                       }}>
                         {p.category || 'Geral'}
                       </span>
                     </td>
 
-                    {/* Preço */}
-                    <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: '#34d399' }}>
-                      R$ {Number(p.price || 0).toFixed(2)}
+                    <td style={{ padding: '12px 16px', opacity: 0.7 }}>
+                      R$ {cost.toFixed(2)}
                     </td>
 
-                    {/* Ações */}
+                    <td style={{ padding: '12px 16px', fontWeight: 700, color: '#10b981' }}>
+                      R$ {priceVal.toFixed(2)}
+                    </td>
+
+                    <td style={{ padding: '12px 16px' }}>
+                      <span style={{
+                        color: (p.stock_quantity || 0) <= (p.min_stock || 0) ? '#ef4444' : 'inherit',
+                        fontWeight: (p.stock_quantity || 0) <= (p.min_stock || 0) ? 'bold' : 'normal'
+                      }}>
+                        {p.stock_quantity ?? 0} un
+                      </span>
+                    </td>
+
                     <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
-                        {/* Botão de Ficha Técnica */}
+                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                         <button 
                           onClick={() => setShowRecipeModal(p)} 
                           style={{
                             padding: '5px 10px',
                             fontSize: '12px',
-                            borderRadius: 'var(--radius)',
+                            borderRadius: '6px',
                             border: '1px solid rgba(244, 63, 94, 0.4)',
                             background: 'rgba(244, 63, 94, 0.15)',
                             color: '#fda4af',
@@ -311,8 +369,19 @@ export default function Products() {
                           📖 Ficha Técnica
                         </button>
 
-                        <button onClick={() => handleOpenForm(p)} className="btn-ghost" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                          ✏️ Editar
+                        <button 
+                          onClick={() => handleOpenForm(p)} 
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            borderRadius: '6px',
+                            border: '1px solid rgba(255, 255, 255, 0.2)',
+                            background: 'transparent',
+                            color: '#fff',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          ✏️
                         </button>
                         
                         <button 
@@ -320,14 +389,14 @@ export default function Products() {
                           style={{
                             padding: '5px 10px',
                             fontSize: '12px',
-                            borderRadius: 'var(--radius)',
+                            borderRadius: '6px',
                             border: '1px solid rgba(239, 68, 68, 0.3)',
                             background: 'rgba(239, 68, 68, 0.15)',
                             color: '#fca5a5',
                             cursor: 'pointer'
                           }}
                         >
-                          🗑️ Excluir
+                          🗑️
                         </button>
                       </div>
                     </td>
