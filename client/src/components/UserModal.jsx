@@ -1,182 +1,234 @@
 import React, { useState, useEffect } from 'react';
 
 export default function UserModal({ isOpen, onClose, onSave, initialData }) {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    role: 'VENDEDOR',
-    limitDate: '2999-12-31'
-  });
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState('VENDEDOR');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [limitDate, setLimitDate] = useState('2999-12-31');
+  const [loading, setLoading] = useState(false);
 
-  // Preenche ou limpa o formulário quando o modal abre (com checagens de segurança)
   useEffect(() => {
     if (initialData) {
-      // Trata com segurança a data para não quebrar a aplicação caso venha nula ou sem formato string
-      let formattedDate = '2999-12-31';
+      setName(initialData.name || '');
+      setEmail(initialData.email || '');
+      setRole(initialData.role || (initialData.is_admin ? 'ADMIN' : 'VENDEDOR'));
+      
       if (initialData.limit_date) {
-        formattedDate = String(initialData.limit_date).split('T')[0];
-      } else if (initialData.limitDate) {
-        formattedDate = String(initialData.limitDate).split('T')[0];
+        setLimitDate(String(initialData.limit_date).split('T')[0]);
+      } else {
+        setLimitDate('2999-12-31');
       }
-
-      setFormData({
-        name: initialData.name || '',
-        email: initialData.email || '',
-        password: '',
-        confirmPassword: '',
-        role: initialData.role || (initialData.is_admin ? 'ADMIN' : 'VENDEDOR'),
-        limitDate: formattedDate
-      });
     } else {
-      setFormData({
-        name: '',
-        email: '',
-        password: '',
-        confirmPassword: '',
-        role: 'VENDEDOR',
-        limitDate: '2999-12-31'
-      });
+      setName('');
+      setEmail('');
+      setRole('VENDEDOR');
+      setLimitDate('2999-12-31');
     }
+    setPassword('');
+    setConfirmPassword('');
   }, [initialData, isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Validação de senhas
-    if (formData.password || formData.confirmPassword) {
-      if (formData.password !== formData.confirmPassword) {
-        alert("As senhas não conferem!");
-        return;
-      }
+    if (password && password !== confirmPassword) {
+      alert('As senhas não coincidem!');
+      return;
     }
 
-    // Prepara os dados enviando os campos compatíveis tanto com 'is_admin' quanto 'role'
     const payload = {
-      ...formData,
-      is_admin: formData.role === 'ADMIN',
-      limit_date: formData.limitDate || '2999-12-31'
+      name,
+      email,
+      role,
+      limit_date: limitDate
     };
 
-    onSave(payload);
+    if (password) {
+      payload.password = password;
+    }
+
+    setLoading(true);
+    try {
+      await onSave(payload);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const isEditing = Boolean(initialData);
-
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-xl w-full max-w-4xl shadow-2xl overflow-hidden text-slate-100">
-        
-        {/* Header do Modal */}
-        <div className="bg-indigo-600 px-6 py-4 flex justify-between items-center">
-          <h2 className="text-lg font-semibold tracking-wide">
-            {isEditing ? 'Editar Usuário / Redefinir Senha' : 'Cadastro de Usuário'}
+    <div 
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9999,
+        background: 'rgba(0, 0, 0, 0.75)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px'
+      }}
+      onClick={onClose}
+    >
+      <div 
+        className="card" 
+        style={{
+          width: '100%',
+          maxWidth: '480px',
+          padding: '28px',
+          borderRadius: '16px',
+          boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
+          background: 'var(--surface, #16161a)',
+          border: '1px solid var(--glass-border, rgba(255,255,255,0.1))',
+          position: 'relative'
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Botão Fechar */}
+        <button 
+          onClick={onClose}
+          style={{
+            position: 'absolute',
+            top: '20px',
+            right: '20px',
+            background: 'transparent',
+            border: 'none',
+            color: 'var(--ink-soft, #888)',
+            fontSize: '20px',
+            cursor: 'pointer',
+            lineHeight: 1
+          }}
+        >
+          ✕
+        </button>
+
+        {/* Cabeçalho do Modal */}
+        <div style={{ marginBottom: '24px' }}>
+          <h2 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--ink, #fff)' }}>
+            {initialData ? '✏️ Editar Usuário' : '👤 Novo Usuário'}
           </h2>
-          <button type="button" onClick={onClose} className="text-white/80 hover:text-white text-xl font-bold">&times;</button>
+          <p style={{ fontSize: '13px', color: 'var(--ink-soft, #888)', marginTop: '4px' }}>
+            {initialData ? 'Altere as informações ou redefina a senha.' : 'Preencha os dados para criar o usuário.'}
+          </p>
         </div>
 
-        {/* Formulário */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">Login (E-mail) *</label>
-              <input 
-                type="email" 
-                required
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
-                value={formData.email}
-                onChange={e => setFormData({...formData, email: e.target.value})}
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">Nome Completo *</label>
-              <input 
-                type="text" 
-                required
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
-                value={formData.name}
-                onChange={e => setFormData({...formData, name: e.target.value})}
-              />
-            </div>
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          
+          {/* Nome */}
+          <div className="field">
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', color: 'var(--ink-soft, #ccc)' }}>
+              Nome Completo *
+            </label>
+            <input 
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ex: Davi Lima"
+              style={{ width: '100%' }}
+            />
           </div>
 
-          {/* Seleção de Perfil de Acesso */}
-          <div className="bg-slate-800/50 p-4 rounded-lg border border-slate-800">
-            <label className="block text-sm font-medium mb-1.5 text-slate-300">Perfil de Acesso / Permissões *</label>
-            <select
-              value={formData.role}
-              onChange={e => setFormData({...formData, role: e.target.value})}
-              className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+          {/* Email */}
+          <div className="field">
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', color: 'var(--ink-soft, #ccc)' }}>
+              E-mail de Acesso *
+            </label>
+            <input 
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="davi@admin.com"
+              style={{ width: '100%' }}
+            />
+          </div>
+
+          {/* Perfil de Acesso */}
+          <div className="field">
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', color: 'var(--ink-soft, #ccc)' }}>
+              Perfil de Acesso *
+            </label>
+            <select 
+              value={role} 
+              onChange={(e) => setRole(e.target.value)}
+              style={{ width: '100%' }}
             >
-              <option value="VENDEDOR">Vendedor (Visualiza apenas suas vendas | Sem acesso ao financeiro)</option>
-              <option value="FINANCEIRO">Financeiro (Acesso a relatórios, faturamento e caixa)</option>
-              <option value="ADMIN">Administrador (Acesso total ao sistema e usuários)</option>
+              <option value="ADMIN">Administrador (Acesso Total)</option>
+              <option value="VENDEDOR">Vendedor / Operador</option>
+              <option value="FINANCEIRO">Financeiro</option>
             </select>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">
-                {isEditing ? 'Nova Senha (deixe em branco para manter)' : 'Senha *'}
+          {/* Senha */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div className="field">
+              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', color: 'var(--ink-soft, #ccc)' }}>
+                {initialData ? 'Nova Senha' : 'Senha *'}
               </label>
               <input 
-                type="password" 
-                required={!isEditing}
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
-                value={formData.password}
-                placeholder={isEditing ? '••••••••' : 'Digite a senha'}
-                onChange={e => setFormData({...formData, password: e.target.value})}
+                type="password"
+                required={!initialData}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={initialData ? 'Deixe em branco' : '••••••••'}
+                style={{ width: '100%' }}
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">
-                {isEditing ? 'Confirmar Nova Senha' : 'Confirmação de Senha *'}
+            <div className="field">
+              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', color: 'var(--ink-soft, #ccc)' }}>
+                Confirmar Senha
               </label>
               <input 
-                type="password" 
-                required={!isEditing && Boolean(formData.password)}
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-100"
-                value={formData.confirmPassword}
-                placeholder={isEditing ? '••••••••' : 'Confirme a senha'}
-                onChange={e => setFormData({...formData, confirmPassword: e.target.value})}
+                type="password"
+                required={!initialData || !!password}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••"
+                style={{ width: '100%' }}
               />
             </div>
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium mb-1 text-slate-400">Data limite de acesso *</label>
-              <input 
-                type="date" 
-                required
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 focus:outline-none focus:border-indigo-500 text-sm text-slate-200"
-                value={formData.limitDate}
-                onChange={e => setFormData({...formData, limitDate: e.target.value})}
-              />
-            </div>
+          {/* Data Limite de Acesso */}
+          <div className="field">
+            <label style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', color: 'var(--ink-soft, #ccc)' }}>
+              Data Limite de Acesso
+            </label>
+            <input 
+              type="date"
+              value={limitDate}
+              onChange={(e) => setLimitDate(e.target.value)}
+              style={{ width: '100%' }}
+            />
           </div>
 
           {/* Rodapé / Ações */}
-          <div className="flex justify-end space-x-3 pt-4 border-t border-slate-800">
+          <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', marginTop: '12px' }}>
             <button 
               type="button" 
+              className="btn-ghost" 
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 rounded transition"
+              style={{ padding: '10px 18px', fontSize: '13px' }}
             >
-              Cancelar (Esc)
+              Cancelar
             </button>
             <button 
-              type="submit"
-              className="px-5 py-2 text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded transition shadow-md"
+              type="submit" 
+              className="btn" 
+              disabled={loading}
+              style={{ padding: '10px 20px', fontSize: '13px', fontWeight: 600 }}
             >
-              ✓ Confirmar
+              {loading ? 'Salvando...' : '✓ Confirmar'}
             </button>
           </div>
-        </form>
 
+        </form>
       </div>
     </div>
   );
