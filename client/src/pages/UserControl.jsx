@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../services/api'; // 👈 Troque o axios direto pela sua instância com Interceptor!
 import UserModal from '../components/UserModal';
 
 const initials = (name = '') =>
@@ -12,22 +12,23 @@ export default function UserControl() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // 1. Busca os usuários do banco ao carregar a página
+  // 1. Busca os usuários do banco usando o token de autenticação
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const res = await axios.get('/api/users');
+      
+      // Usa 'api' em vez de 'axios'. Teste '/users' (ou '/auth/users' se necessário)
+      const res = await api.get('/users');
       console.log('Dados do backend:', res.data);
 
-      if (Array.isArray(res.data)) {
-        setUsers(res.data);
-      } else if (res.data && Array.isArray(res.data.users)) {
-        setUsers(res.data.users);
-      } else {
-        setUsers([]);
-      }
+      const data = Array.isArray(res.data) 
+        ? res.data 
+        : (res.data.users || res.data.data || []);
+
+      setUsers(data);
     } catch (err) {
       console.error('Erro ao buscar usuários:', err);
+      setUsers([]);
     } finally {
       setLoading(false);
     }
@@ -50,9 +51,9 @@ export default function UserControl() {
   const handleSaveUser = async (userData) => {
     try {
       if (editingUser) {
-        await axios.put(`/api/users/${editingUser.id}`, userData);
+        await api.put(`/users/${editingUser.id}`, userData);
       } else {
-        await axios.post('/api/users', userData);
+        await api.post('/users', userData);
       }
       setIsModalOpen(false);
       setEditingUser(null);
@@ -67,7 +68,7 @@ export default function UserControl() {
       return;
     }
     try {
-      await axios.delete(`/api/users/${id}`);
+      await api.delete(`/users/${id}`);
       fetchUsers();
     } catch (err) {
       alert(err.response?.data?.error || 'Erro ao excluir usuário.');
@@ -76,7 +77,7 @@ export default function UserControl() {
 
   const toggleSuspended = async (id) => {
     try {
-      await axios.patch(`/api/users/${id}/toggle-status`);
+      await api.patch(`/users/${id}/toggle-status`);
       fetchUsers();
     } catch (err) {
       alert('Erro ao alterar status do usuário.');
@@ -118,7 +119,6 @@ export default function UserControl() {
 
   return (
     <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
-      
       {/* Cabeçalho da Página */}
       <div className="page-header">
         <div>
@@ -144,7 +144,7 @@ export default function UserControl() {
         />
       </div>
 
-      {/* Tabela Principal em Liquid Glass */}
+      {/* Tabela Principal */}
       <div className="card" style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '780px' }}>
           <thead>
