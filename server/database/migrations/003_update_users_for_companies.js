@@ -4,7 +4,6 @@
 
 async function up(db) {
   const query = `
-    -- Adiciona novos campos à tabela users
     ALTER TABLE users
       ADD COLUMN IF NOT EXISTS company_id INTEGER REFERENCES companies(id) ON DELETE CASCADE,
       ADD COLUMN IF NOT EXISTS uuid UUID DEFAULT gen_random_uuid(),
@@ -17,7 +16,6 @@ async function up(db) {
       ADD COLUMN IF NOT EXISTS updated_by INTEGER,
       ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE;
 
-    -- Criação de Índices de Otimização
     CREATE INDEX IF NOT EXISTS idx_users_company_id ON users(company_id);
     CREATE INDEX IF NOT EXISTS idx_users_uuid ON users(uuid);
     CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
