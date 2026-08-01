@@ -14,6 +14,9 @@ const boardRoutes = require('./routes/board'); // 💡 Contém /products, /tasks
 const docsRoutes = require('./routes/docs');
 const userRoutes = require('./routes/user');
 
+// 🆕 MÓDULO COMPANIES (Sprint 5/6)
+const companiesRoutes = require('./modules/companies/CompaniesRoutes');
+
 // Função auxiliar para carregar rotas opcionais com segurança
 const safeRequire = (routePath) => {
   try {
@@ -64,6 +67,10 @@ app.use(express.static(path.join(__dirname, '../client/dist')));
 // 🟢 Rota Pública (Login, Cadastro e /me)
 app.use('/api/auth', authRoutes);
 
+// 🏢 MÓDULO COMPANIES (Isolado e pronto para a Sprint 6)
+app.use('/companies', companiesRoutes);
+app.use('/api/companies', companiesRoutes); // Mapeado em ambos os caminhos para flexibilidade de testes
+
 // 🔒 Rotas Protegidas (Exigem Token JWT Válido)
 app.use('/api/board', requireAuth, boardRoutes);
 app.use('/api/products', requireAuth, boardRoutes); // 💡 Mapeia /api/products para utilizar boardRoutes também
@@ -110,7 +117,7 @@ app.get('/api/chat/:channel/history', requireAuth, async (req, res) => {
 
 // SPA Catch-All: Entrega o index.html do React para qualquer rota do front-end
 app.get('*', (req, res) => {
-  if (!req.path.startsWith('/api')) {
+  if (!req.path.startsWith('/api') && !req.path.startsWith('/companies')) {
     res.sendFile(path.join(__dirname, '../client/dist/index.html'), (err) => {
       if (err) res.status(404).send('Build do React não encontrado.');
     });
