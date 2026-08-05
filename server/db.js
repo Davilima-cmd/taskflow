@@ -1,14 +1,25 @@
 const { Pool } = require('pg');
+require('dotenv').config();
 
-// O Render lê automaticamente a variável DATABASE_URL.
-const connectionString = process.env.DATABASE_URL;
+// Verifica se o ambiente de execução é local
+const isLocal = !process.env.DATABASE_URL && (!process.env.DB_HOST || process.env.DB_HOST === 'localhost' || process.env.DB_HOST === '127.0.0.1');
 
-const pool = new Pool({
-  connectionString,
-  ssl: {
-    rejectUnauthorized: false // Obrigatório para conexões seguras no ambiente do Render/Nuvem
-  }
-});
+// Configuração flexível: Funciona tanto no Render/Nuvem (DATABASE_URL) quanto Localmente
+const poolConfig = process.env.DATABASE_URL
+  ? {
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false }
+    }
+  : {
+      host: process.env.DB_HOST || 'localhost',
+      port: process.env.DB_PORT || 5432,
+      user: process.env.DB_USER || 'postgres',
+      password: process.env.DB_PASSWORD || '13032306',
+      database: process.env.DB_NAME || 'postgres',
+      ssl: isLocal ? false : { rejectUnauthorized: false }
+    };
+
+const pool = new Pool(poolConfig);
 
 // Interface moderna e limpa para o banco de dados baseada em Promises (async/await)
 const db = {
@@ -23,7 +34,9 @@ const db = {
       console.error('❌ Erro ao executar query de estrutura:', err);
       throw err;
     }
-  }
+  },
+
+  pool
 };
 
 // Aplica migrações/correções automáticas para bancos que já existem
@@ -37,7 +50,7 @@ const applyMigrations = async () => {
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'VENDEDOR';`);
 
-    // Define o Admin principal (Se quiser, troque para seu e-mail)
+    // Define o Admin principal
     await db.query(`UPDATE users SET role = 'ADMIN', is_admin = TRUE WHERE id = 1 OR role = 'admin';`);
 
     // 2. Garante colunas da tabela 'tasks'
@@ -186,12 +199,12 @@ const initDb = async () => {
       );
     `);
 
-    // 🛠️ TABELAS DO ERP (Passo 2: Insumos e Ficha Técnica)
+    // TABELAS DO ERP (Insumos e Ficha Técnica)
     await db.exec(`
       CREATE TABLE IF NOT EXISTS ingredients (
         id SERIAL PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
-        unit VARCHAR(50) NOT NULL DEFAULT 'g', -- 'g', 'ml', 'un'
+        unit VARCHAR(50) NOT NULL DEFAULT 'g',
         stock_quantity DECIMAL(10, 2) NOT NULL DEFAULT 0.0,
         min_stock DECIMAL(10, 2) DEFAULT 100.0,
         cost_price DECIMAL(10, 2) DEFAULT 0.0,
@@ -204,7 +217,7 @@ const initDb = async () => {
         id SERIAL PRIMARY KEY,
         product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
         ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
-        quantity DECIMAL(10, 2) NOT NULL -- Quanto desse insumo 1 produto gasta
+        quantity DECIMAL(10, 2) NOT NULL
       );
     `);
 
