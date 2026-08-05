@@ -1,14 +1,13 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
-// Configura o pool diretamente desativando o SSL para conexões locais
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
   port: process.env.DB_PORT || 5432,
   user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || '13032306',
   database: process.env.DB_NAME || 'postgres',
-  ssl: false // Força SSL desativado no ambiente local
+  ssl: false
 });
 
 const db = {
@@ -26,7 +25,6 @@ const db = {
   pool
 };
 
-// Migrações internas para colunas existentes
 const applyMigrations = async () => {
   try {
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';`);
@@ -46,13 +44,12 @@ const applyMigrations = async () => {
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
 
-    console.log('✓ Migrações de segurança e produtos aplicadas com sucesso.');
+    console.log('✓ Migrações de segurança e produtos aplicadas.');
   } catch (err) {
     console.log('ℹ️ Nota de migração:', err.message);
   }
 };
 
-// Inicialização das tabelas
 const initDb = async () => {
   try {
     await db.exec(`
