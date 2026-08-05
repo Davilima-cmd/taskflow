@@ -5,7 +5,9 @@ const { Server } = require('socket.io');
 const path = require('path');
 const jwt = require('jsonwebtoken');
 
-const db = require('./db');
+// Importa a conexão e a função de inicialização do banco
+const { query, initDb } = require('./db');
+const db = { query }; // Wrapper para manter a compatibilidade com o resto do código
 const { requireAuth, requireRole } = require('./middleware/requireAuth');
 
 // Importações de rotas principais
@@ -210,7 +212,16 @@ io.on('connection', (socket) => {
   });
 });
 
-// Inicialização do Servidor
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Red'elicias ERP Server rodando na porta ${PORT}!`);
-});
+// ----------------------------------------------------------------------------
+// 🚀 INICIALIZAÇÃO DO BANCO E SERVIDOR
+// ----------------------------------------------------------------------------
+initDb()
+  .then(() => {
+    server.listen(PORT, '0.0.0.0', () => {
+      console.log(`🚀 Red'elicias ERP Server rodando na porta ${PORT}!`);
+    });
+  })
+  .catch((err) => {
+    console.error('❌ Falha crítica ao inicializar o banco de dados:', err);
+    process.exit(1);
+  });
