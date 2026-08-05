@@ -1,6 +1,10 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
+<<<<<<< HEAD
+=======
+// Forçar SSL desativado para o ambiente local
+>>>>>>> 5c0d438 (fix: ajusta imports e atualiza servidor)
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
   port: process.env.DB_PORT || 5432,

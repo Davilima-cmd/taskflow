@@ -6,7 +6,10 @@ async function runMigrations() {
   try {
     console.log('Iniciando migração...');
 
+<<<<<<< HEAD
     // Cria a tabela de controle de migrações
+=======
+>>>>>>> 5c0d438 (fix: ajusta imports e atualiza servidor)
     await db.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         id SERIAL PRIMARY KEY,
@@ -54,4 +57,8 @@ async function runMigrations() {
   }
 }
 
+<<<<<<< HEAD
 runMigrations();
+=======
+runMigrations();
+>>>>>>> 5c0d438 (fix: ajusta imports e atualiza servidor)
