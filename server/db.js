@@ -1,32 +1,19 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
-// Verifica se o ambiente de execução é local
-const isLocal = !process.env.DATABASE_URL && (!process.env.DB_HOST || process.env.DB_HOST === 'localhost' || process.env.DB_HOST === '127.0.0.1');
+// Configura o pool diretamente desativando o SSL para conexões locais
+const pool = new Pool({
+  host: process.env.DB_HOST || 'localhost',
+  port: process.env.DB_PORT || 5432,
+  user: process.env.DB_USER || 'postgres',
+  password: process.env.DB_PASSWORD || '13032306',
+  database: process.env.DB_NAME || 'postgres',
+  ssl: false // Força SSL desativado no ambiente local
+});
 
-// Configuração flexível: Funciona tanto no Render/Nuvem (DATABASE_URL) quanto Localmente
-const poolConfig = process.env.DATABASE_URL
-  ? {
-      connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false }
-    }
-  : {
-      host: process.env.DB_HOST || 'localhost',
-      port: process.env.DB_PORT || 5432,
-      user: process.env.DB_USER || 'postgres',
-      password: process.env.DB_PASSWORD || '13032306',
-      database: process.env.DB_NAME || 'postgres',
-      ssl: isLocal ? false : { rejectUnauthorized: false }
-    };
-
-const pool = new Pool(poolConfig);
-
-// Interface moderna e limpa para o banco de dados baseada em Promises (async/await)
 const db = {
-  // Método padrão utilizado para executar queries em todo o sistema
   query: (text, params) => pool.query(text, params),
   
-  // Executa queries simples de criação de tabelas na inicialização
   exec: async (sql) => {
     try {
       await pool.query(sql);
@@ -39,10 +26,9 @@ const db = {
   pool
 };
 
-// Aplica migrações/correções automáticas para bancos que já existem
+// Migrações internas para colunas existentes
 const applyMigrations = async () => {
   try {
-    // 1. Garante colunas da tabela 'users'
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN DEFAULT FALSE;`);
@@ -50,20 +36,17 @@ const applyMigrations = async () => {
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'VENDEDOR';`);
 
-    // Define o Admin principal
     await db.query(`UPDATE users SET role = 'ADMIN', is_admin = TRUE WHERE id = 1 OR role = 'admin';`);
 
-    // 2. Garante colunas da tabela 'tasks'
     await db.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';`);
 
-    // 3. Garante colunas da tabela 'products'
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS cascas INTEGER DEFAULT 1;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
 
-    console.log('✓ Migrações de segurança, permissões ERP e produtos aplicadas com sucesso.');
+    console.log('✓ Migrações de segurança e produtos aplicadas com sucesso.');
   } catch (err) {
     console.log('ℹ️ Nota de migração:', err.message);
   }
@@ -72,7 +55,6 @@ const applyMigrations = async () => {
 // Inicialização das tabelas
 const initDb = async () => {
   try {
-    // 1. Tabela de Usuários
     await db.exec(`
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
@@ -89,10 +71,8 @@ const initDb = async () => {
       );
     `);
 
-    // Aplica as migrações em tabelas existentes
     await applyMigrations();
 
-    // 2. Tabela de Painéis (Boards)
     await db.exec(`
       CREATE TABLE IF NOT EXISTS boards (
         id SERIAL PRIMARY KEY,
@@ -101,7 +81,6 @@ const initDb = async () => {
       );
     `);
 
-    // 3. Tabela de Colunas do Kanban
     await db.exec(`
       CREATE TABLE IF NOT EXISTS columns (
         id SERIAL PRIMARY KEY,
@@ -111,7 +90,6 @@ const initDb = async () => {
       );
     `);
 
-    // 4. Tabela de Tarefas/Pedidos
     await db.exec(`
       CREATE TABLE IF NOT EXISTS tasks (
         id SERIAL PRIMARY KEY,
@@ -124,7 +102,6 @@ const initDb = async () => {
         assignee_id INTEGER REFERENCES users(id),
         position INTEGER NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        
         cliente VARCHAR(255) DEFAULT '',
         sabor VARCHAR(255) DEFAULT 'Outro',
         tamanho VARCHAR(100) DEFAULT '',
@@ -139,7 +116,6 @@ const initDb = async () => {
       );
     `);
 
-    // 4.1 Sub-tarefas
     await db.exec(`
       CREATE TABLE IF NOT EXISTS subtasks (
         id SERIAL PRIMARY KEY,
@@ -151,7 +127,6 @@ const initDb = async () => {
       );
     `);
 
-    // 4.2 Atividades da Tarefa
     await db.exec(`
       CREATE TABLE IF NOT EXISTS task_activities (
         id SERIAL PRIMARY KEY,
@@ -162,7 +137,6 @@ const initDb = async () => {
       );
     `);
 
-    // 5. Tabela de Documentos
     await db.exec(`
       CREATE TABLE IF NOT EXISTS docs (
         id SERIAL PRIMARY KEY,
@@ -174,7 +148,6 @@ const initDb = async () => {
       );
     `);
 
-    // 6. Tabela de Mensagens do Chat
     await db.exec(`
       CREATE TABLE IF NOT EXISTS messages (
         id SERIAL PRIMARY KEY,
@@ -185,7 +158,6 @@ const initDb = async () => {
       );
     `);
 
-    // 7. Tabela de Produtos
     await db.exec(`
       CREATE TABLE IF NOT EXISTS products (
         id SERIAL PRIMARY KEY,
@@ -199,7 +171,6 @@ const initDb = async () => {
       );
     `);
 
-    // TABELAS DO ERP (Insumos e Ficha Técnica)
     await db.exec(`
       CREATE TABLE IF NOT EXISTS ingredients (
         id SERIAL PRIMARY KEY,
@@ -221,7 +192,6 @@ const initDb = async () => {
       );
     `);
 
-    // Seed Inicial de Colunas
     const boardCheck = await pool.query('SELECT COUNT(*) FROM boards');
     if (parseInt(boardCheck.rows[0].count) === 0) {
       const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS 2027') RETURNING id");
