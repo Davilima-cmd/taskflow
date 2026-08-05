@@ -1,17 +1,13 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
-<<<<<<< HEAD
-=======
-// Forçar SSL desativado para o ambiente local
->>>>>>> 5c0d438 (fix: ajusta imports e atualiza servidor)
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
   port: process.env.DB_PORT || 5432,
   user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || '13032306',
   database: process.env.DB_NAME || 'postgres',
-  ssl: false
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
 });
 
 const db = {
@@ -210,6 +206,7 @@ const initDb = async () => {
   }
 };
 
-initDb();
-
-module.exports = db;
+module.exports = {
+  ...db,
+  initDb
+};
