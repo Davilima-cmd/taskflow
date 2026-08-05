@@ -15,7 +15,7 @@ const docsRoutes = require('./routes/docs');
 const userRoutes = require('./routes/user');
 
 // 🆕 MÓDULO COMPANIES (Sprint 5/6)
-const companiesRoutes = require('./modules/companies/CompaniesRoutes');
+const companiesRoutes = require('./modules/companies/companiesRoutes');
 
 // Função auxiliar para carregar rotas opcionais com segurança
 const safeRequire = (routePath) => {
