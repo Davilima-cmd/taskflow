@@ -1,14 +1,25 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
-const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: process.env.DB_PORT || 5432,
-  user: process.env.DB_USER || 'postgres',
-  password: process.env.DB_PASSWORD || '13032306',
-  database: process.env.DB_NAME || 'postgres',
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
-});
+// Verifica se existe DATABASE_URL configurada (padrão Render/Nuvem)
+// Se não existir, utiliza as variáveis de ambiente locais ou fallback para localhost
+const connectionString = process.env.DATABASE_URL;
+
+const pool = new Pool(
+  connectionString
+    ? {
+        connectionString,
+        ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+      }
+    : {
+        host: process.env.DB_HOST || 'localhost',
+        port: process.env.DB_PORT || 5432,
+        user: process.env.DB_USER || 'postgres',
+        password: process.env.DB_PASSWORD || '13032306',
+        database: process.env.DB_NAME || 'postgres',
+        ssl: false
+      }
+);
 
 const db = {
   query: (text, params) => pool.query(text, params),
