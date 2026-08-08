@@ -1,0 +1,79 @@
+.user-header-container {
+  display: flex;
+  align-items: center;
+  background-color: #18181b; /* Fundo escuro igual ao da foto */
+  padding: 6px 14px;
+  border-radius: 6px;
+  gap: 12px;
+  font-family: system-ui, -apple-system, sans-serif;
+  width: fit-content;
+}
+
+/* Perfil */
+.user-profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.avatar-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background-color: #27272a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.user-name {
+  color: #f4f4f5;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.dropdown-icon {
+  color: #a1a1aa;
+  font-size: 9px;
+}
+
+/* Divisor vertical */
+.divider {
+  width: 1px;
+  height: 18px;
+  background-color: #3f3f46;
+}
+
+/* Botão Sair */
+.btn-logout {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+}
+
+.btn-logout:hover {
+  background-color: #27272a;
+  color: #ffffff;
+}
+
+.btn-logout svg {
+  stroke: currentColor;
+}
