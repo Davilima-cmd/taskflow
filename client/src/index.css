@@ -11,8 +11,8 @@
   --glass-border-active: rgba(244, 63, 94, 0.4);
 
   /* Texto e Tipografia */
-  --ink: #f8fafc;                   /* Branco alto contraste */
-  --ink-soft: #94a3b8;              /* Cinza médio para metadados */
+  --ink: #f8fafc;                    /* Branco alto contraste */
+  --ink-soft: #94a3b8;               /* Cinza médio para metadados */
   --ink-muted: #64748b;
 
   /* Marca Red'elicias (Tons Rubi, Cereja e Rosa Neon) */
@@ -29,7 +29,7 @@
   --danger: #ef4444;
   --warning: #f59e0b;
 
-  --radius: 14px;                   /* Curvaturas elegantes */
+  --radius: 14px;                    /* Curvaturas elegantes */
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --glass-blur: blur(20px) saturate(190%);
 }
@@ -95,16 +95,22 @@ input, textarea, select {
 }
 
 .sidebar-brand {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
   letter-spacing: -0.02em;
   padding: 8px 12px 20px;
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+/* Aplica o gradiente apenas na tag do texto para não estragar imagens/ícones */
+.sidebar-brand span, 
+.sidebar-brand h1 {
   background: linear-gradient(135deg, #ffffff 0%, var(--accent-light) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
+  display: inline-block;
 }
 
 /* Logo da Red'elicias estilizada na Sidebar */
@@ -632,7 +638,7 @@ input, textarea, select {
 }
 
 /* ==========================================================================
-   ✨ Efeitos Especiais de Brilho Passante e Scrollbars
+   Efeitos Especiais de Brilho Passante e Scrollbars
    ========================================================================== */
 
 /* Reflexo de luz translúcido nos Cards (Shine Effect) */
