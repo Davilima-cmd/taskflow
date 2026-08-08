@@ -2,7 +2,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 export default function Header() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth(); // Importa a função logout do contexto
   const { theme, toggleTheme } = useTheme();
 
   return (
@@ -10,7 +10,7 @@ export default function Header() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
-      padding: '16px 24px',
+      padding: '12px 24px',
       background: 'var(--bg-glass-header, rgba(18, 18, 20, 0.6))',
       backdropFilter: 'blur(12px)',
       borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
@@ -23,7 +23,7 @@ export default function Header() {
         <h2 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>
           Olá, {user?.name?.split(' ')[0]} 👋
         </h2>
-        <span style={{ fontSize: '12px', opacity: 0.6 }}>
+        <span style={{ fontSize: '12px', opacity: 0.6, textTransform: 'capitalize' }}>
           {new Date().toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
         </span>
       </div>
@@ -37,11 +37,11 @@ export default function Header() {
           style={{
             background: 'rgba(255, 255, 255, 0.05)',
             border: '1px solid rgba(255, 255, 255, 0.1)',
-            borderRadius: '10px',
-            padding: '8px 12px',
+            borderRadius: '8px',
+            padding: '6px 10px',
             color: 'inherit',
             cursor: 'pointer',
-            fontSize: '14px',
+            fontSize: '13px',
             display: 'flex',
             alignItems: 'center',
             gap: '6px'
@@ -50,30 +50,79 @@ export default function Header() {
           {theme === 'dark' ? '🌙 Escuro' : '☀️ Claro'}
         </button>
 
-        {/* Informações do Usuário */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
+        {/* Bloco do Perfil + Botão de Sair (Estilo ERP) */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          background: 'rgba(255, 255, 255, 0.03)',
+          padding: '4px 8px 4px 12px',
+          borderRadius: '8px',
+          border: '1px solid rgba(255, 255, 255, 0.08)'
+        }}>
+          {/* Avatar + Nome do Usuário */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <div
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                background: user?.color || '#3f3f46',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 'bold',
+                color: '#fff',
+                fontSize: '13px'
+              }}
+            >
+              {user?.name?.charAt(0).toUpperCase() || 'U'}
+            </div>
+            
+            <span style={{ fontSize: '13px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              {user?.name || 'DAVI LIMA'}
+            </span>
+
+            <span style={{ fontSize: '9px', opacity: 0.6 }}>▼</span>
+          </div>
+
+          {/* Divisor vertical */}
+          <div style={{ width: '1px', height: '18px', background: 'rgba(255, 255, 255, 0.15)' }} />
+
+          {/* Botão de Sair */}
+          <button
+            onClick={logout}
+            title="Sair do sistema"
             style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '50%',
-              background: user?.color || '#e11d48',
+              background: 'transparent',
+              border: 'none',
+              color: 'rgba(255, 255, 255, 0.7)',
+              fontSize: '13px',
+              fontWeight: '500',
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 'bold',
-              color: '#fff',
-              fontSize: '14px'
+              gap: '6px',
+              padding: '6px 8px',
+              borderRadius: '4px',
+              transition: 'all 0.2s'
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.color = '#fff';
+              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)';
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.color = 'rgba(255, 255, 255, 0.7)';
+              e.currentTarget.style.background = 'transparent';
             }}
           >
-            {user?.name?.charAt(0).toUpperCase()}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span style={{ fontSize: '13px', fontWeight: '600' }}>{user?.name}</span>
-            <span style={{ fontSize: '10px', opacity: 0.7, textTransform: 'uppercase' }}>
-              {user?.role || (user?.is_admin ? 'ADMIN' : 'EQUIPE')}
-            </span>
-          </div>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            Sair
+          </button>
         </div>
       </div>
     </header>
