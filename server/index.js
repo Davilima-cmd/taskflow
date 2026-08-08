@@ -7,16 +7,16 @@ const jwt = require('jsonwebtoken');
 
 // Importa a conexão e a função de inicialização do banco
 const { query, initDb } = require('./db');
-const db = { query }; // Wrapper para manter a compatibilidade com o resto do código
+const db = { query }; // Wrapper de compatibilidade
 const { requireAuth, requireRole } = require('./middleware/requireAuth');
 
 // Importações de rotas principais
 const authRoutes = require('./routes/auth');
-const boardRoutes = require('./routes/board'); // 💡 Contém /products, /tasks, /columns, etc.
+const boardRoutes = require('./routes/board');
 const docsRoutes = require('./routes/docs');
 const userRoutes = require('./routes/user');
 
-// 🆕 MÓDULO COMPANIES (Sprint 5/6)
+// Módulos
 const companiesRoutes = require('./modules/companies/companiesRoutes');
 
 // Função auxiliar para carregar rotas opcionais com segurança
@@ -40,21 +40,21 @@ const PORT = process.env.PORT || 4000;
 const app = express();
 const server = http.createServer(app);
 
-// Configuração do Socket.io para comunicação em tempo real
+// Configuração do Socket.io
 const io = new Server(server, { 
   cors: { 
-    origin: process.env.CLIENT_URL || 'http://localhost:5173', 
+    origin: '*', 
     credentials: true 
   } 
 });
 
 // Middleware de CORS
 app.use(cors({ 
-  origin: process.env.CLIENT_URL || 'http://localhost:5173', 
+  origin: '*', 
   credentials: true 
 }));
 
-// Aumento do limite para upload de imagens / arquivos (Base64 até 50MB)
+// Aumento do limite para upload (Imagens / Base64 até 50MB)
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -63,47 +63,67 @@ app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
 // ----------------------------------------------------------------------------
-// 📌 ROTAS DA API REST (JWT PROTECTED)
+// 📌 ROTAS DA API REST (Duplo Mapeamento para garantir compatibilidade)
 // ----------------------------------------------------------------------------
 
-// 🟢 Rota Pública (Login, Cadastro e /me)
+// 🟢 Auth (Login / Registro / Me)
 app.use('/api/auth', authRoutes);
+app.use('/auth', authRoutes);
 
-// 🏢 MÓDULO COMPANIES (Isolado e pronto para a Sprint 6)
+// 🏢 Companies
 app.use('/companies', companiesRoutes);
-app.use('/api/companies', companiesRoutes); // Mapeado em ambos os caminhos para flexibilidade de testes
+app.use('/api/companies', companiesRoutes);
 
-// 🔒 Rotas Protegidas (Exigem Token JWT Válido)
+// 🔒 Quadro, Tarefas, Pedidos e Produtos
 app.use('/api/board', requireAuth, boardRoutes);
-app.use('/api/products', requireAuth, boardRoutes); // 💡 Mapeia /api/products para utilizar boardRoutes também
-app.use('/api/docs', requireAuth, docsRoutes);
-app.use('/api/users', requireAuth, userRoutes);
+app.use('/board', requireAuth, boardRoutes);
 
-// 📊 Rota do Dashboard Gerencial (KPIs)
+app.use('/api/products', requireAuth, boardRoutes);
+app.use('/products', requireAuth, boardRoutes);
+
+app.use('/api/tasks', requireAuth, boardRoutes);
+app.use('/tasks', requireAuth, boardRoutes);
+
+app.use('/api/orders', requireAuth, boardRoutes);
+app.use('/orders', requireAuth, boardRoutes);
+
+// 📄 Documentos
+app.use('/api/docs', requireAuth, docsRoutes);
+app.use('/docs', requireAuth, docsRoutes);
+
+// 👥 Usuários
+app.use('/api/users', requireAuth, userRoutes);
+app.use('/users', requireAuth, userRoutes);
+
+// 📊 Dashboard
 if (dashboardRoutes) {
   app.use('/api/dashboard', requireAuth, dashboardRoutes);
+  app.use('/dashboard', requireAuth, dashboardRoutes);
 }
 
-// 📦 Rotas do ERP: Estoque e Ficha Técnica
+// 📦 Insumos e Ficha Técnica
 if (ingredientsRoutes) {
   app.use('/api/ingredients', requireAuth, ingredientsRoutes);
+  app.use('/ingredients', requireAuth, ingredientsRoutes);
 }
 if (productIngredientsRoutes) {
   app.use('/api/product-ingredients', requireAuth, productIngredientsRoutes);
+  app.use('/product-ingredients', requireAuth, productIngredientsRoutes);
 }
 
-// 👑 ROTA RESTRITA: Módulo Financeiro exclusivo para ADMIN / GERENTE
+// 💰 Financeiro (Compatível com ADMIN/GERENTE ou consulta de pedidos)
 if (financeRoutes) {
-  app.use('/api/finance', requireAuth, requireRole(['ADMIN', 'GERENTE']), financeRoutes);
+  app.use('/api/finance', requireAuth, financeRoutes);
+  app.use('/finance', requireAuth, financeRoutes);
 }
 
-// 💬 Histórico do Chat em Tempo Real
-app.get('/api/chat/:channel/history', requireAuth, async (req, res) => {
+// 💬 Chat - Histórico
+const handleChatHistory = async (req, res) => {
   try {
     const historyQuery = `
       SELECT messages.*, users.name as user_name, users.color as user_color
       FROM messages 
-      JOIN users ON messages.user_id = users.id
+      LEFT JOIN users ON messages.user_id = users.id
       WHERE channel = $1 
       ORDER BY messages.id ASC 
       LIMIT 200
@@ -115,11 +135,21 @@ app.get('/api/chat/:channel/history', requireAuth, async (req, res) => {
     console.error('❌ Erro ao buscar histórico de mensagens:', err);
     return res.status(500).json({ error: 'Erro ao buscar histórico de mensagens.' });
   }
-});
+};
 
-// SPA Catch-All: Entrega o index.html do React para qualquer rota do front-end
+app.get('/api/chat/:channel/history', requireAuth, handleChatHistory);
+app.get('/chat/:channel/history', requireAuth, handleChatHistory);
+
+// SPA Catch-All
 app.get('*', (req, res) => {
-  if (!req.path.startsWith('/api') && !req.path.startsWith('/companies')) {
+  if (
+    !req.path.startsWith('/api') && 
+    !req.path.startsWith('/companies') &&
+    !req.path.startsWith('/products') &&
+    !req.path.startsWith('/orders') &&
+    !req.path.startsWith('/docs') &&
+    !req.path.startsWith('/finance')
+  ) {
     res.sendFile(path.join(__dirname, '../client/dist/index.html'), (err) => {
       if (err) res.status(404).send('Build do React não encontrado.');
     });
@@ -127,10 +157,9 @@ app.get('*', (req, res) => {
 });
 
 // ----------------------------------------------------------------------------
-// ⚡ WEBSOCKETS (SOCKET.IO COM AUTENTICAÇÃO JWT)
+// ⚡ WEBSOCKETS (SOCKET.IO)
 // ----------------------------------------------------------------------------
 
-// Middleware de Autenticação JWT para WebSockets
 io.use((socket, next) => {
   const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.split(' ')[1];
 
@@ -140,7 +169,7 @@ io.use((socket, next) => {
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    socket.user = decoded; // Injeta os dados do usuário no Socket
+    socket.user = decoded;
     next();
   } catch (err) {
     return next(new Error('Token WebSocket inválido ou expirado.'));
@@ -154,7 +183,6 @@ io.on('connection', (socket) => {
     socket.join(channel);
   });
 
-  // Envio de Mensagem / Arquivos no Chat
   socket.on('chat:message', async ({ channel, content, file }) => {
     if (!user || (!content && !file)) return;
 
@@ -171,7 +199,9 @@ io.on('connection', (socket) => {
           RETURNING id
         `;
         const dbRes = await db.query(insertQuery, [targetChannel, user.id, textContent]);
-        insertedId = dbRes.rows[0].id;
+        if (dbRes.rows && dbRes.rows[0]) {
+          insertedId = dbRes.rows[0].id;
+        }
       } catch (dbErr) {
         console.warn('⚠️ Nota da base de dados no chat:', dbErr.message);
       }
@@ -182,7 +212,7 @@ io.on('connection', (socket) => {
         content: textContent,
         file: file || null,
         user_id: user.id,
-        user_name: user.name,
+        user_name: user.name || 'Usuário',
         user_color: user.color || '#e11d48',
         created_at: new Date().toISOString(),
       };
@@ -193,7 +223,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Exclusão de mensagens em tempo real
   socket.on('chat:delete', async ({ id, channel }) => {
     if (!user || !id) return;
 
@@ -213,7 +242,7 @@ io.on('connection', (socket) => {
 });
 
 // ----------------------------------------------------------------------------
-// 🚀 INICIALIZAÇÃO DO BANCO E SERVIDOR
+// 🚀 INICIALIZAÇÃO DO SERVIDOR
 // ----------------------------------------------------------------------------
 initDb()
   .then(() => {
