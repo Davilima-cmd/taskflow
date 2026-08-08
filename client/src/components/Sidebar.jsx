@@ -9,6 +9,7 @@ const initials = (name = '') =>
 export default function Sidebar() {
   const { user, logout } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [imgError, setImgError] = useState(false); // Estado para capturar erro da imagem do logo
 
   // 🛡️ Identifica se o usuário é Administrador
   const isAdmin = user?.is_admin || user?.role === 'ADMIN' || user?.role === 'admin';
@@ -56,27 +57,55 @@ export default function Sidebar() {
         <div 
           className="sidebar-brand" 
           style={{ 
-            padding: '18px 12px', 
+            padding: '18px 16px', 
             overflow: 'hidden', 
             whiteSpace: 'nowrap',
             display: 'flex',
             alignItems: 'center',
-            gap: '10px'
+            gap: '12px',
+            minHeight: '60px'
           }}
         >
-          <img 
-            src="/image_fc32cc.jpg" 
-            alt="Red'elicias" 
-            className="sidebar-logo"
-            style={{
+          {!imgError ? (
+            <img 
+              src="/image_fc32cc.jpg" 
+              alt="Red'elicias" 
+              className="sidebar-logo"
+              onError={() => setImgError(true)} // Se falhar ao carregar a imagem, muda pro emoji
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                objectFit: 'cover',
+                flexShrink: 0
+              }} 
+            />
+          ) : (
+            <div style={{
               width: '32px',
               height: '32px',
               borderRadius: '8px',
-              objectFit: 'cover',
+              background: 'rgba(225, 29, 72, 0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '18px',
               flexShrink: 0
-            }} 
-          />
-          {!isCollapsed && <span>Red'elicias</span>}
+            }}>
+              🍓
+            </div>
+          )}
+
+          {!isCollapsed && (
+            <span style={{ 
+              fontWeight: '700', 
+              fontSize: '16px', 
+              color: '#ffffff',
+              letterSpacing: '0.5px'
+            }}>
+              Red'elicias
+            </span>
+          )}
         </div>
 
         {/* Navegação */}
