@@ -19,13 +19,21 @@ export default function Board() {
   const [selectedColumnId, setSelectedColumnId] = useState(null);
   const [draggedTaskId, setDraggedTaskId] = useState(null);
 
+  // Helper para formatar moeda com segurança
+  const formatMoney = (val) => {
+    if (val === undefined || val === null || val === '') return '0,00';
+    if (typeof val === 'number') return val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cleaned = String(val).replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
+    const parsed = parseFloat(cleaned);
+    return isNaN(parsed) ? '0,00' : parsed.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
   // Carrega o quadro unificado, usuários e as métricas do Dashboard
   const loadBoardData = async () => {
     try {
-      // Chamadas simultâneas via Axios com JWT
       const [resBoard, resUsers, resKpis] = await Promise.all([
         api.get('/board'),
-        api.get('/users'),
+        api.get('/users').catch(() => ({ data: [] })),
         api.get('/dashboard/kpis').catch(() => ({ data: null }))
       ]);
 
@@ -67,8 +75,8 @@ export default function Board() {
           "Tipo de Casca": task.tipo_casca || '',
           "Qtd. Cascas": task.qtd_casca || 1,
           "Quantidade": task.quantidade || 1,
-          "Valor Unitário (R$)": task.valor_unitario ? Number(task.valor_unitario).toFixed(2) : '0.00',
-          "Valor Total (R$)": task.valor_total ? Number(task.valor_total).toFixed(2) : '0.00',
+          "Valor Unitário (R$)": formatMoney(task.valor_unitario),
+          "Valor Total (R$)": formatMoney(task.valor_total),
           "Forma de Pagamento": task.forma_pagamento || '',
           "Status Pagamento": task.status_pagamento || '',
           "Vendedor": task.vendedor || '',
@@ -144,11 +152,13 @@ export default function Board() {
       })
     );
 
+    const taskIdToMove = draggedTaskId;
     setDraggedTaskId(null);
 
-    // Envia a movimentação ao banco de dados via Axios
+    // Envia a movimentação ao backend e atualiza as métricas
     try {
-      await api.put(`/board/tasks/${draggedTaskId}/move`, { column_id: targetColumnId });
+      await api.put(`/board/tasks/${taskIdToMove}/move`, { column_id: targetColumnId });
+      loadBoardData(); // Sincroniza KPIs e baixas de estoque
     } catch (err) {
       console.error('❌ Erro ao salvar movimento:', err);
       loadBoardData();
@@ -210,7 +220,7 @@ export default function Board() {
         </div>
       </div>
 
-      {/* 📊 PAINEL DE KPIS GERENCIAIS (ETAPA 5) */}
+      {/* 📊 PAINEL DE KPIS GERENCIAIS */}
       <div style={{ 
         display: 'grid', 
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
@@ -228,7 +238,7 @@ export default function Board() {
             Faturamento Hoje
           </span>
           <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#10b981' }}>
-            R$ {(kpis.todaySales || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            R$ {formatMoney(kpis.todaySales)}
           </h3>
           <span style={{ fontSize: '11px', opacity: 0.5 }}>{kpis.todayCount || 0} pedidos hoje</span>
         </div>
@@ -245,7 +255,7 @@ export default function Board() {
             Faturamento Mês
           </span>
           <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#3b82f6' }}>
-            R$ {(kpis.monthSales || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            R$ {formatMoney(kpis.monthSales)}
           </h3>
           <span style={{ fontSize: '11px', opacity: 0.5 }}>Acumulado do mês corrente</span>
         </div>
@@ -383,7 +393,7 @@ export default function Board() {
                         {task.priority || 'normal'}
                       </span>
                       <span className="due-date" style={{ fontWeight: '600', color: '#10b981' }}>
-                        💰 R$ {parseFloat(task.valor_total || 0).toFixed(2)}
+                        💰 R$ {formatMoney(task.valor_total)}
                       </span>
                     </div>
                   </div>
