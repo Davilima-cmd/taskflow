@@ -1,22 +1,25 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 require('dotenv').config();
 
-// Verifica se existe DATABASE_URL configurada (padrão Render/Nuvem)
-// Se não existir, utiliza as variáveis de ambiente locais ou fallback para localhost
+// Force o retorno de NUMERIC/DECIMAL (OID 1700) e INT8 (OID 20) como números nativos JS
+types.setTypeParser(1700, (val) => (val === null ? 0 : parseFloat(val)));
+types.setTypeParser(20, (val) => (val === null ? 0 : parseInt(val, 10)));
+
+// Configuração de Conexão (Suporta Render/Nuvem via DATABASE_URL ou Local)
 const connectionString = process.env.DATABASE_URL;
 
 const pool = new Pool(
   connectionString
     ? {
         connectionString,
-        ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false
+        ssl: { rejectUnauthorized: false } // Compatibilidade automática com bancos em nuvem
       }
     : {
         host: process.env.DB_HOST || 'localhost',
-        port: process.env.DB_PORT || 5432,
+        port: Number(process.env.DB_PORT) || 5432,
         user: process.env.DB_USER || 'postgres',
         password: process.env.DB_PASSWORD || '13032306',
-        database: process.env.DB_NAME || 'postgres',
+        database: process.env.DB_NAME || 'taskflow',
         ssl: false
       }
 );
@@ -38,6 +41,7 @@ const db = {
 
 const applyMigrations = async () => {
   try {
+    // Migrações de Usuários
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;`);
     await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN DEFAULT FALSE;`);
@@ -47,8 +51,10 @@ const applyMigrations = async () => {
 
     await db.query(`UPDATE users SET role = 'ADMIN', is_admin = TRUE WHERE id = 1 OR role = 'admin';`);
 
+    // Migrações de Tarefas
     await db.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';`);
 
+    // Migrações de Produtos
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS cascas INTEGER DEFAULT 1;`);
     await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
@@ -201,8 +207,8 @@ const initDb = async () => {
     `);
 
     const boardCheck = await pool.query('SELECT COUNT(*) FROM boards');
-    if (parseInt(boardCheck.rows[0].count) === 0) {
-      const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS 2027') RETURNING id");
+    if (parseInt(boardCheck.rows[0].count, 10) === 0) {
+      const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS') RETURNING id");
       const boardId = boardRes.rows[0].id;
 
       const cols = ['PENDENTE', 'EM PRODUÇÃO', 'FINALIZADO', 'EMBALANDO', 'SEPARADO', 'ENTREGA', 'CONCLUÍDO'];
