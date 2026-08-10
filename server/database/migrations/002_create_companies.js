@@ -1,9 +1,12 @@
 /**
- * Migration 002: Criação da tabela de empresas (companies)
+ * Migration 002: Criação detalhada da tabela de empresas (companies)
  */
 
 async function up(db) {
   const query = `
+    -- Garante suporte a gen_random_uuid() em versões mais antigas do Postgres
+    CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
     CREATE TABLE IF NOT EXISTS companies (
       id SERIAL PRIMARY KEY,
       uuid UUID NOT NULL UNIQUE DEFAULT gen_random_uuid(),
