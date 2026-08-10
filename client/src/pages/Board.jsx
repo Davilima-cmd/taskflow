@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import TaskModal from '../components/TaskModal';
 import api from '../services/api';
 
@@ -59,28 +59,28 @@ export default function Board() {
   }, []);
 
   /* ==========================================
-     📊 LÓGICA DE EXPORTAÇÃO PARA EXCEL
+     📊 LÓGICA DE EXPORTAÇÃO PARA EXCEL (EXCELJS)
      ========================================== */
-  const handleExportToExcel = () => {
+  const handleExportToExcel = async () => {
     const allOrders = [];
 
     columns.forEach(col => {
       (col.tasks || []).forEach(task => {
         allOrders.push({
-          "Código / Título": task.title || '',
-          "Status / Coluna": col.name || '',
-          "Cliente": task.cliente || '',
-          "Sabor": task.sabor || '',
-          "Tamanho": task.tamanho || '',
-          "Tipo de Casca": task.tipo_casca || '',
-          "Qtd. Cascas": task.qtd_casca || 1,
-          "Quantidade": task.quantidade || 1,
-          "Valor Unitário (R$)": formatMoney(task.valor_unitario),
-          "Valor Total (R$)": formatMoney(task.valor_total),
-          "Forma de Pagamento": task.forma_pagamento || '',
-          "Status Pagamento": task.status_pagamento || '',
-          "Vendedor": task.vendedor || '',
-          "Data de Entrega": task.due_date ? new Date(task.due_date).toLocaleDateString('pt-BR') : ''
+          title: task.title || '',
+          status: col.name || '',
+          cliente: task.cliente || '',
+          sabor: task.sabor || '',
+          tamanho: task.tamanho || '',
+          tipo_casca: task.tipo_casca || '',
+          qtd_casca: task.qtd_casca || 1,
+          quantidade: task.quantidade || 1,
+          valor_unitario: formatMoney(task.valor_unitario),
+          valor_total: formatMoney(task.valor_total),
+          forma_pagamento: task.forma_pagamento || '',
+          status_pagamento: task.status_pagamento || '',
+          vendedor: task.vendedor || '',
+          due_date: task.due_date ? new Date(task.due_date).toLocaleDateString('pt-BR') : ''
         });
       });
     });
@@ -90,14 +90,43 @@ export default function Board() {
       return;
     }
 
-    const worksheet = XLSX.utils.json_to_sheet(allOrders);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Pedidos");
+    // Criação da planilha com ExcelJS
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Pedidos');
 
+    worksheet.columns = [
+      { header: 'Código / Título', key: 'title', width: 25 },
+      { header: 'Status / Coluna', key: 'status', width: 18 },
+      { header: 'Cliente', key: 'cliente', width: 20 },
+      { header: 'Sabor', key: 'sabor', width: 18 },
+      { header: 'Tamanho', key: 'tamanho', width: 12 },
+      { header: 'Tipo de Casca', key: 'tipo_casca', width: 15 },
+      { header: 'Qtd. Cascas', key: 'qtd_casca', width: 12 },
+      { header: 'Quantidade', key: 'quantidade', width: 12 },
+      { header: 'Valor Unitário (R$)', key: 'valor_unitario', width: 18 },
+      { header: 'Valor Total (R$)', key: 'valor_total', width: 18 },
+      { header: 'Forma de Pagamento', key: 'forma_pagamento', width: 18 },
+      { header: 'Status Pagamento', key: 'status_pagamento', width: 16 },
+      { header: 'Vendedor', key: 'vendedor', width: 18 },
+      { header: 'Data de Entrega', key: 'due_date', width: 15 }
+    ];
+
+    worksheet.addRows(allOrders);
+
+    // Estiliza o cabeçalho
+    worksheet.getRow(1).font = { bold: true };
+
+    // Gera o arquivo e força o download
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
     const today = new Date().toISOString().split('T')[0];
-    const fileName = `Relatorio_Pedidos_${today}.xlsx`;
 
-    XLSX.writeFile(workbook, fileName);
+    a.href = url;
+    a.download = `Relatorio_Pedidos_${today}.xlsx`;
+    a.click();
+    window.URL.revokeObjectURL(url);
   };
 
   /* ==========================================
@@ -316,7 +345,7 @@ export default function Board() {
           >
             <h3 className="board-column-header" style={{ 
               display: 'flex', 
-              justifyContent: 'space-between', 
+              justify: 'space-between', 
               alignItems: 'center', 
               fontSize: '15px', 
               margin: '0 0 16px 0' 
