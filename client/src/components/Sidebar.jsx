@@ -95,7 +95,7 @@ export default function Sidebar() {
         position: 'relative',
         display: 'flex',
         flexDirection: 'column',
-        justify: 'space-between'
+        justifyContent: 'space-between'
       }}
     >
       {/* Botão para Expandir / Recolher Slim */}
