@@ -4,12 +4,9 @@ const db = require('../db');
 
 async function runMigrations() {
   try {
-    console.log('Iniciando migração...');
+    console.log('🚀 Iniciando controle de migrações do banco de dados...');
 
-<<<<<<< HEAD
-    // Cria a tabela de controle de migrações
-=======
->>>>>>> 5c0d438 (fix: ajusta imports e atualiza servidor)
+    // 1. Cria a tabela de controle de migrações executadas (se não existir)
     await db.query(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         id SERIAL PRIMARY KEY,
@@ -18,12 +15,14 @@ async function runMigrations() {
       );
     `);
 
+    // 2. Busca todas as migrações já executadas
     const { rows } = await db.query('SELECT migration_name FROM schema_migrations');
     const executed = new Set(rows.map(r => r.migration_name));
 
     const dir = path.join(__dirname, 'migrations');
-    
+
     if (fs.existsSync(dir)) {
+      // Ordena os arquivos para execução em ordem sequencial (001, 002, 003...)
       const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
 
       for (const file of files) {
@@ -32,33 +31,30 @@ async function runMigrations() {
           continue;
         }
 
-        console.log(`[EXECUTANDO] ${file}...`);
+        console.log(`⏳ [EXECUTANDO] ${file}...`);
         const migration = require(path.join(dir, file));
 
+        // Executa a migration dentro de uma transação isolada
         await db.query('BEGIN');
         try {
           await migration.up(db);
           await db.query('INSERT INTO schema_migrations (migration_name) VALUES ($1)', [file]);
           await db.query('COMMIT');
-          console.log(`[SUCESSO] ${file}`);
+          console.log(`✅ [SUCESSO] ${file}`);
         } catch (e) {
           await db.query('ROLLBACK');
-          console.error(`[ERRO] ${file}:`, e.message);
+          console.error(`❌ [ERRO] Falha na migration ${file}:`, e.message);
           throw e;
         }
       }
     }
 
-    console.log('Migração concluída com sucesso!');
+    console.log('🎉 Migrações concluídas com sucesso!');
     process.exit(0);
   } catch (e) {
-    console.error('Erro fatal:', e.message);
+    console.error('💥 Erro fatal durante as migrações:', e.message);
     process.exit(1);
   }
 }
 
-<<<<<<< HEAD
 runMigrations();
-=======
-runMigrations();
->>>>>>> 5c0d438 (fix: ajusta imports e atualiza servidor)
