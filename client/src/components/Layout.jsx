@@ -7,10 +7,28 @@ export default function Layout({ children }) {
       {/* Sidebar Lateral */}
       <Sidebar />
 
-      {/* Conteúdo Principal */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      {/* Area Conteúdo Principal */}
+      <div 
+        style={{ 
+          flex: 1, 
+          display: 'flex', 
+          flexDirection: 'column', 
+          minWidth: 0,
+          height: '100vh' // Garante altura total da viewport
+        }}
+      >
         <Header />
-        <main style={{ flex: 1, padding: '24px', overflowY: 'auto' }}>
+        
+        {/* Conteúdo Dinâmico */}
+        <main 
+          style={{ 
+            flex: 1, 
+            padding: '24px', 
+            overflowY: 'auto',
+            display: 'flex',
+            flexDirection: 'column'
+          }}
+        >
           {children}
         </main>
       </div>
