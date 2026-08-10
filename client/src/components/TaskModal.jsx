@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../services/api';
 
-export default function TaskModal({ task, columnId, users, onClose, onSave }) {
+export default function TaskModal({ task, columnId, users = [], onClose, onSave }) {
   // Helper local para converter string monetária/numérica para número válido
   const parseCurrencyToNumber = (val) => {
     if (val === undefined || val === null || val === '') return 0;
@@ -22,7 +22,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   // Estado para controle de exclusão
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Estados para as Subtarefas (Checklists estilo ClickUp)
+  // Estados para as Subtarefas (Checklists)
   const [subtasks, setSubtasks] = useState(task?.subtasks || []);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
 
@@ -93,9 +93,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     }
   };
 
-  /* ==========================================================================
-     🗑️ EXCLUSÃO DE PEDIDO
-     ========================================================================== */
+  // Exclusão de Pedido
   const handleDeleteTask = async () => {
     if (!task?.id) return;
 
@@ -119,9 +117,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     }
   };
 
-  /* ==========================================================================
-     ⚙️ FUNÇÕES DE SUBTAREFAS (CHECKLIST)
-     ========================================================================== */
+  // Funções de Subtarefas (Checklist)
   const handleAddSubtask = async (e) => {
     e.preventDefault();
     if (!newSubtaskTitle.trim() || !task?.id) return;
@@ -160,6 +156,19 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     } catch (err) {
       console.error('Erro ao deletar subtarefa:', err);
     }
+  };
+
+  // Helper para formatação de data de atividade
+  const formatActivityDate = (dateStr) => {
+    if (!dateStr) return '';
+    const date = new Date(dateStr);
+    if (isNaN(date.getTime())) return '';
+    return date.toLocaleString('pt-BR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit'
+    });
   };
 
   return (
@@ -322,7 +331,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
                       </span>{' '}
                       <span style={{ color: 'var(--ink)' }}>{act.action_text}</span>
                       <div style={{ fontSize: '10px', color: 'var(--ink-soft)', marginTop: '2px' }}>
-                        {new Date(act.created_at).toLocaleString('pt-BR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}
+                        {formatActivityDate(act.created_at)}
                       </div>
                     </div>
                   ))}
