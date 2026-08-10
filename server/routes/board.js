@@ -9,6 +9,11 @@ router.use(requireAuth);
    🛠️ FUNÇÕES AUXILIARES DE TRATAMENTO
    ========================================== */
 
+// Helper para obter o ID do usuário vindo do JWT ou da Sessão
+function getUserId(req) {
+  return req.user?.id || req.session?.user?.id || null;
+}
+
 // Transforma "50,00", 50.00 ou null em um número decimal válido para o PostgreSQL
 function parseMoney(val) {
   if (val === undefined || val === null || val === '') return 0;
@@ -54,7 +59,8 @@ async function syncFinancialReceivable(taskId, cliente, valorTotal, statusPagame
 
   try {
     const isPaid = (statusPagamento || '').toLowerCase().includes('pago') || 
-                   (statusPagamento || '').toLowerCase().includes('conclu');
+                   (statusPagamento || '').toLowerCase().includes('conclu') ||
+                   (statusPagamento || '').toLowerCase().includes('entregue');
     
     const financialStatus = isPaid ? 'PAGO' : 'PENDENTE';
     const description = `Pedido #${taskId} - ${cliente || 'Cliente Balcão'}`;
@@ -310,10 +316,19 @@ router.post('/tasks', async (req, res) => {
       newTaskId = fallbackResult.rows[0].id;
     }
 
+    // Registra atividade no histórico se houver usuário autenticado
+    const userId = getUserId(req);
+    if (userId) {
+      await db.query(
+        'INSERT INTO task_activities (task_id, user_id, action_text) VALUES ($1, $2, $3)',
+        [newTaskId, userId, `criou o pedido na coluna ${columnName}`]
+      ).catch(() => {});
+    }
+
     // 💸 Sincroniza automaticamente com o Contas a Receber
     await syncFinancialReceivable(newTaskId, cliente, parsedTotal, status_pagamento, forma_pagamento);
 
-    return res.json({ id: newTaskId, valor_total: parsedTotal });
+    return res.json({ id: newTaskId, valor_unitario: parsedUnit, valor_total: parsedTotal });
   } catch (err) {
     console.error('❌ Erro crítico ao criar tarefa:', err);
     return res.status(500).json({ error: `Erro ao criar pedido: ${err.message}` });
@@ -368,7 +383,7 @@ router.put('/tasks/:id', async (req, res) => {
     // 💸 Atualiza o lançamento no Financeiro
     await syncFinancialReceivable(req.params.id, cliente ?? task.cliente, parsedTotal, status_pagamento ?? task.status_pagamento, forma_pagamento ?? task.forma_pagamento);
 
-    return res.json({ ok: true, valor_total: parsedTotal });
+    return res.json({ ok: true, valor_unitario: parsedUnit, valor_total: parsedTotal });
   } catch (err) {
     console.error('❌ Erro ao atualizar tarefa:', err);
     return res.status(500).json({ error: 'Erro ao atualizar tarefa.' });
@@ -380,7 +395,7 @@ router.put('/tasks/:id/move', async (req, res) => {
   const { column_id, position } = req.body;
 
   if (!column_id) {
-    return res.status(400).json({ error: 'A coluna de destino é obrigatória.' });
+    return res.status(400).json({ error: 'A coluna de destino é obrigatoria.' });
   }
 
   try {
@@ -406,9 +421,14 @@ router.put('/tasks/:id/move', async (req, res) => {
                                 colNameLower.includes('entregue') || 
                                 colNameLower.includes('finaliz');
 
-      if (isCompletedColumn && task.product_id) {
-        const itemQuantity = Number(task.quantidade) || 1;
-        await deductStockForProduct(task.product_id, itemQuantity);
+      if (isCompletedColumn) {
+        // Dá baixa no estoque do produto associado
+        if (task.product_id) {
+          const itemQuantity = Number(task.quantidade) || 1;
+          await deductStockForProduct(task.product_id, itemQuantity);
+        }
+        // Atualiza status financeiro para PAGO se concluído
+        await syncFinancialReceivable(task.id, task.cliente, task.valor_total, 'PAGO', task.forma_pagamento);
       }
     }
 
