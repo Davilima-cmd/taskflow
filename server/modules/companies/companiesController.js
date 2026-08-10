@@ -1,11 +1,11 @@
 const companiesService = require('./companiesService');
 
 class CompaniesController {
-  // 📋 Listar todas as empresas do usuário logado
+  // 📋 Listar todas as empresas vinculadas ao usuário logado
   async index(req, res) {
     try {
-      const userId = req.user?.id; // Injetado pelo middleware de autenticação JWT
-      const companies = await companiesService.getAllCompanies(userId);
+      const user = req.user; // Dados do usuário autenticado injetados pelo middleware
+      const companies = await companiesService.getAllCompanies(user);
       
       return res.status(200).json(companies);
     } catch (error) {
@@ -20,9 +20,9 @@ class CompaniesController {
   async show(req, res) {
     try {
       const { id } = req.params;
-      const userId = req.user?.id;
+      const user = req.user;
       
-      const company = await companiesService.getCompanyById(id, userId);
+      const company = await companiesService.getCompanyById(id, user);
       return res.status(200).json(company);
     } catch (error) {
       console.error('❌ [CompaniesController.show]:', error);
@@ -35,15 +35,19 @@ class CompaniesController {
   // ➕ Cadastrar nova empresa
   async store(req, res) {
     try {
-      const userId = req.user?.id;
+      if (!req.body || Object.keys(req.body).length === 0) {
+        return res.status(400).json({ error: 'Dados da empresa são obrigatórios.' });
+      }
+
+      const user = req.user;
       
-      // Associa a nova empresa ao usuário que está criando
+      // Associa a nova empresa aos dados do criador
       const companyData = {
         ...req.body,
-        user_id: userId
+        created_by: user?.id,
       };
 
-      const company = await companiesService.createCompany(companyData);
+      const company = await companiesService.createCompany(companyData, user);
       return res.status(201).json(company);
     } catch (error) {
       console.error('❌ [CompaniesController.store]:', error);
@@ -57,9 +61,13 @@ class CompaniesController {
   async update(req, res) {
     try {
       const { id } = req.params;
-      const userId = req.user?.id;
+      const user = req.user;
 
-      const company = await companiesService.updateCompany(id, req.body, userId);
+      if (!req.body || Object.keys(req.body).length === 0) {
+        return res.status(400).json({ error: 'Nenhum dado informado para atualização.' });
+      }
+
+      const company = await companiesService.updateCompany(id, req.body, user);
       return res.status(200).json(company);
     } catch (error) {
       console.error('❌ [CompaniesController.update]:', error);
@@ -73,9 +81,9 @@ class CompaniesController {
   async destroy(req, res) {
     try {
       const { id } = req.params;
-      const userId = req.user?.id;
+      const user = req.user;
 
-      await companiesService.deleteCompany(id, userId);
+      await companiesService.deleteCompany(id, user);
       return res.status(200).json({ message: 'Empresa removida com sucesso.' });
     } catch (error) {
       console.error('❌ [CompaniesController.destroy]:', error);
