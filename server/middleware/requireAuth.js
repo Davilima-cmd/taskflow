@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
+const config = require('../config/env');
 
-// Chave secreta JWT (Recomendado colocar no seu arquivo .env como JWT_SECRET)
-const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
+const JWT_SECRET = config.jwt.secret;
 
 /**
  * Middleware para validar a autenticação via JWT
@@ -31,12 +31,13 @@ function requireAuth(req, res, next) {
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
 
-    // Injeta os dados do usuário autenticado e perfil na requisição
+    // Injeta os dados do usuário e tenant (company_id) na requisição
     req.user = {
       id: decoded.id,
       email: decoded.email,
       name: decoded.name,
       role: decoded.role, // Ex: 'ADMIN', 'GERENTE', 'CAIXA', 'OPERADOR'
+      company_id: decoded.company_id || decoded.companyId || null,
       is_admin: decoded.is_admin || decoded.role === 'ADMIN'
     };
 
