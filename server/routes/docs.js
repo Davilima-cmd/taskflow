@@ -5,15 +5,32 @@ const { requireAuth } = require('../middleware/requireAuth');
 const router = express.Router();
 router.use(requireAuth);
 
-// Helper para obter o ID do usuário vindo do JWT ou Sessão
+// Helper para obter o ID do usuário
 const getUserId = (req) => {
   return req.user?.id || req.session?.user?.id || null;
 };
 
-// Listar todos os documentos
+// Helper para obter o ID da empresa (Tenant)
+const getCompanyId = (req) => {
+  return req.user?.company_id || null;
+};
+
+// 1. Listar todos os documentos ativos da empresa
 router.get('/', async (req, res) => {
+  const companyId = getCompanyId(req);
+
   try {
-    const result = await db.query('SELECT id, title, updated_at FROM docs ORDER BY updated_at DESC');
+    let queryText = 'SELECT id, title, updated_at FROM docs WHERE deleted_at IS NULL';
+    const params = [];
+
+    if (companyId) {
+      params.push(companyId);
+      queryText += ' AND company_id = $1';
+    }
+
+    queryText += ' ORDER BY updated_at DESC';
+
+    const result = await db.query(queryText, params);
     return res.json(result.rows || []);
   } catch (err) {
     console.error('❌ Erro ao buscar documentos:', err);
@@ -21,10 +38,20 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Buscar um documento específico por ID
+// 2. Buscar um documento específico por ID
 router.get('/:id', async (req, res) => {
+  const companyId = getCompanyId(req);
+
   try {
-    const result = await db.query('SELECT * FROM docs WHERE id = $1', [req.params.id]);
+    let queryText = 'SELECT * FROM docs WHERE id = $1 AND deleted_at IS NULL';
+    const params = [req.params.id];
+
+    if (companyId) {
+      params.push(companyId);
+      queryText += ' AND company_id = $2';
+    }
+
+    const result = await db.query(queryText, params);
     const doc = result.rows[0];
     
     if (!doc) return res.status(404).json({ error: 'Documento não encontrado.' });
@@ -35,24 +62,25 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// Criar um novo documento
+// 3. Criar um novo documento
 router.post('/', async (req, res) => {
   const { title } = req.body;
   const docTitle = title || 'Sem título';
   const userId = getUserId(req);
+  const companyId = getCompanyId(req);
 
   try {
     let result;
     try {
       const insertQuery = `
-        INSERT INTO docs (title, content, updated_by) 
-        VALUES ($1, $2, $3) 
+        INSERT INTO docs (title, content, updated_by, company_id) 
+        VALUES ($1, $2, $3, $4) 
         RETURNING id
       `;
-      result = await db.query(insertQuery, [docTitle, '', userId]);
+      result = await db.query(insertQuery, [docTitle, '', userId, companyId]);
     } catch (dbErr) {
-      // Fallback caso a coluna 'updated_by' não exista na tabela docs
-      console.warn('⚠️ Fallback ao criar documento sem updated_by:', dbErr.message);
+      // Fallback caso a coluna 'updated_by' ou 'company_id' não exista na estrutura legada
+      console.warn('⚠️ Fallback ao criar documento:', dbErr.message);
       const simpleInsert = `
         INSERT INTO docs (title, content) 
         VALUES ($1, $2) 
@@ -68,13 +96,22 @@ router.post('/', async (req, res) => {
   }
 });
 
-// Atualizar um documento existente
+// 4. Atualizar um documento existente
 router.put('/:id', async (req, res) => {
   const { title, content } = req.body;
   const userId = getUserId(req);
+  const companyId = getCompanyId(req);
 
   try {
-    const checkResult = await db.query('SELECT * FROM docs WHERE id = $1', [req.params.id]);
+    let checkQuery = 'SELECT * FROM docs WHERE id = $1 AND deleted_at IS NULL';
+    const params = [req.params.id];
+
+    if (companyId) {
+      params.push(companyId);
+      checkQuery += ' AND company_id = $2';
+    }
+
+    const checkResult = await db.query(checkQuery, params);
     const doc = checkResult.rows[0];
     
     if (!doc) return res.status(404).json({ error: 'Documento não encontrado.' });
@@ -83,16 +120,20 @@ router.put('/:id', async (req, res) => {
       const updateQuery = `
         UPDATE docs 
         SET title = $1, content = $2, updated_by = $3, updated_at = CURRENT_TIMESTAMP 
-        WHERE id = $4
+        WHERE id = $4 ${companyId ? 'AND company_id = $5' : ''}
       `;
-      await db.query(updateQuery, [
+      const updateParams = [
         title ?? doc.title, 
         content ?? doc.content, 
         userId, 
         req.params.id
-      ]);
+      ];
+
+      if (companyId) updateParams.push(companyId);
+
+      await db.query(updateQuery, updateParams);
     } catch (upErr) {
-      // Fallback para tabela sem a coluna 'updated_by'
+      // Fallback para tabela sem colunas estendidas
       const simpleUpdate = `
         UPDATE docs 
         SET title = $1, content = $2, updated_at = CURRENT_TIMESTAMP 
@@ -112,11 +153,28 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// Excluir um documento
+// 5. Excluir um documento (Soft Delete)
 router.delete('/:id', async (req, res) => {
+  const companyId = getCompanyId(req);
+
   try {
-    await db.query('DELETE FROM docs WHERE id = $1', [req.params.id]);
-    return res.json({ ok: true });
+    let deleteQuery = 'UPDATE docs SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1';
+    const params = [req.params.id];
+
+    if (companyId) {
+      deleteQuery += ' AND company_id = $2';
+      params.push(companyId);
+    }
+
+    deleteQuery += ' RETURNING id';
+
+    const result = await db.query(deleteQuery, params);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Documento não encontrado.' });
+    }
+
+    return res.json({ ok: true, message: 'Documento removido com sucesso.' });
   } catch (err) {
     console.error('❌ Erro ao excluir documento:', err);
     return res.status(500).json({ error: 'Erro ao excluir documento.' });
