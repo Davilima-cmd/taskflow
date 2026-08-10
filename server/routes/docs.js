@@ -5,6 +5,11 @@ const { requireAuth } = require('../middleware/requireAuth');
 const router = express.Router();
 router.use(requireAuth);
 
+// Helper para obter o ID do usuário vindo do JWT ou Sessão
+const getUserId = (req) => {
+  return req.user?.id || req.session?.user?.id || null;
+};
+
 // Listar todos os documentos
 router.get('/', async (req, res) => {
   try {
@@ -34,14 +39,28 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   const { title } = req.body;
   const docTitle = title || 'Sem título';
-  
+  const userId = getUserId(req);
+
   try {
-    const insertQuery = `
-      INSERT INTO docs (title, content, updated_by) 
-      VALUES ($1, $2, $3) 
-      RETURNING id
-    `;
-    const result = await db.query(insertQuery, [docTitle, '', req.session.user.id]);
+    let result;
+    try {
+      const insertQuery = `
+        INSERT INTO docs (title, content, updated_by) 
+        VALUES ($1, $2, $3) 
+        RETURNING id
+      `;
+      result = await db.query(insertQuery, [docTitle, '', userId]);
+    } catch (dbErr) {
+      // Fallback caso a coluna 'updated_by' não exista na tabela docs
+      console.warn('⚠️ Fallback ao criar documento sem updated_by:', dbErr.message);
+      const simpleInsert = `
+        INSERT INTO docs (title, content) 
+        VALUES ($1, $2) 
+        RETURNING id
+      `;
+      result = await db.query(simpleInsert, [docTitle, '']);
+    }
+
     return res.json({ id: result.rows[0].id });
   } catch (err) {
     console.error('❌ Erro ao criar documento:', err);
@@ -52,6 +71,7 @@ router.post('/', async (req, res) => {
 // Atualizar um documento existente
 router.put('/:id', async (req, res) => {
   const { title, content } = req.body;
+  const userId = getUserId(req);
 
   try {
     const checkResult = await db.query('SELECT * FROM docs WHERE id = $1', [req.params.id]);
@@ -59,18 +79,31 @@ router.put('/:id', async (req, res) => {
     
     if (!doc) return res.status(404).json({ error: 'Documento não encontrado.' });
 
-    // datetime('now') foi substituído por CURRENT_TIMESTAMP do PostgreSQL
-    const updateQuery = `
-      UPDATE docs 
-      SET title = $1, content = $2, updated_by = $3, updated_at = CURRENT_TIMESTAMP 
-      WHERE id = $4
-    `;
-    await db.query(updateQuery, [
-      title ?? doc.title, 
-      content ?? doc.content, 
-      req.session.user.id, 
-      req.params.id
-    ]);
+    try {
+      const updateQuery = `
+        UPDATE docs 
+        SET title = $1, content = $2, updated_by = $3, updated_at = CURRENT_TIMESTAMP 
+        WHERE id = $4
+      `;
+      await db.query(updateQuery, [
+        title ?? doc.title, 
+        content ?? doc.content, 
+        userId, 
+        req.params.id
+      ]);
+    } catch (upErr) {
+      // Fallback para tabela sem a coluna 'updated_by'
+      const simpleUpdate = `
+        UPDATE docs 
+        SET title = $1, content = $2, updated_at = CURRENT_TIMESTAMP 
+        WHERE id = $3
+      `;
+      await db.query(simpleUpdate, [
+        title ?? doc.title, 
+        content ?? doc.content, 
+        req.params.id
+      ]);
+    }
 
     return res.json({ ok: true });
   } catch (err) {
