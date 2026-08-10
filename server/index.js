@@ -3,6 +3,7 @@ const cors = require('cors');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const fs = require('fs');
 const jwt = require('jsonwebtoken');
 
 // Importa a conexão e a função de inicialização do banco
@@ -40,26 +41,33 @@ const PORT = process.env.PORT || 4000;
 const app = express();
 const server = http.createServer(app);
 
-// Configuração do Socket.io
-const io = new Server(server, { 
-  cors: { 
-    origin: '*', 
-    credentials: true 
-  } 
-});
+// Garante que o diretório de uploads exista no servidor
+const uploadsDir = path.join(__dirname, 'public/uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
-// Middleware de CORS
-app.use(cors({ 
-  origin: '*', 
-  credentials: true 
-}));
+// Configuração flexível de CORS
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Permite conexões sem origin (Postman/Mobile) ou qualquer uma em desenvolvimento
+    if (!origin || process.env.NODE_ENV !== 'production') return callback(null, true);
+    return callback(null, true);
+  },
+  credentials: true
+};
+
+app.use(cors(corsOptions));
+
+// Configuração do Socket.io com CORS alinhado
+const io = new Server(server, { cors: corsOptions });
 
 // Aumento do limite para upload (Imagens / Base64 até 50MB)
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
-// Servir arquivos estáticos
-app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
+// Servir arquivos estáticos (Uploads do sistema e Build do React)
+app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
 // ----------------------------------------------------------------------------
@@ -111,7 +119,7 @@ if (productIngredientsRoutes) {
   app.use('/product-ingredients', requireAuth, productIngredientsRoutes);
 }
 
-// 💰 Financeiro (Compatível com ADMIN/GERENTE ou consulta de pedidos)
+// 💰 Financeiro
 if (financeRoutes) {
   app.use('/api/finance', requireAuth, financeRoutes);
   app.use('/finance', requireAuth, financeRoutes);
@@ -140,20 +148,17 @@ const handleChatHistory = async (req, res) => {
 app.get('/api/chat/:channel/history', requireAuth, handleChatHistory);
 app.get('/chat/:channel/history', requireAuth, handleChatHistory);
 
-// SPA Catch-All
-app.get('*', (req, res) => {
-  if (
-    !req.path.startsWith('/api') && 
-    !req.path.startsWith('/companies') &&
-    !req.path.startsWith('/products') &&
-    !req.path.startsWith('/orders') &&
-    !req.path.startsWith('/docs') &&
-    !req.path.startsWith('/finance')
-  ) {
-    res.sendFile(path.join(__dirname, '../client/dist/index.html'), (err) => {
-      if (err) res.status(404).send('Build do React não encontrado.');
-    });
+// 🌐 SPA Catch-All (Redireciona rotas de frontend para o index.html do React)
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+    return next();
   }
+  
+  const indexPath = path.join(__dirname, '../client/dist/index.html');
+  if (fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+  return res.status(404).send('Servidor Ativo. Frontend (build do React) não encontrado na pasta client/dist.');
 });
 
 // ----------------------------------------------------------------------------
