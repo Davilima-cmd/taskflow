@@ -2,8 +2,20 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 export default function Header() {
-  const { user, logout } = useAuth(); // Importa a função logout do contexto
+  const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+
+  // Nome padronizado para exibição e fallbacks
+  const displayName = user?.name || 'Usuário';
+  const firstName = displayName.split(' ')[0];
+  const avatarLetter = displayName.charAt(0).toUpperCase();
+
+  const formattedDate = new Date().toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
 
   return (
     <header className="top-header" style={{
@@ -21,10 +33,10 @@ export default function Header() {
       {/* Título da Seção / Boas-vindas */}
       <div>
         <h2 style={{ fontSize: '18px', fontWeight: '600', margin: 0 }}>
-          Olá, {user?.name?.split(' ')[0]} 👋
+          Olá, {firstName} 👋
         </h2>
         <span style={{ fontSize: '12px', opacity: 0.6, textTransform: 'capitalize' }}>
-          {new Date().toLocaleDateString('pt-BR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          {formattedDate}
         </span>
       </div>
 
@@ -50,7 +62,7 @@ export default function Header() {
           {theme === 'dark' ? '🌙 Escuro' : '☀️ Claro'}
         </button>
 
-        {/* Bloco do Perfil + Botão de Sair (Estilo ERP) */}
+        {/* Bloco do Perfil + Botão de Sair */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -76,11 +88,11 @@ export default function Header() {
                 fontSize: '13px'
               }}
             >
-              {user?.name?.charAt(0).toUpperCase() || 'U'}
+              {avatarLetter}
             </div>
-            
+
             <span style={{ fontSize: '13px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              {user?.name || 'DAVI LIMA'}
+              {displayName}
             </span>
 
             <span style={{ fontSize: '9px', opacity: 0.6 }}>▼</span>
