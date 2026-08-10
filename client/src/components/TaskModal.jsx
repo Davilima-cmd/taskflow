@@ -1,12 +1,22 @@
 import { useState, useEffect } from 'react';
-import api from '../services/api'; // 👈 1. Importado a sua instância do Axios com Interceptors
+import api from '../services/api';
 
 export default function TaskModal({ task, columnId, users, onClose, onSave }) {
+  // Helper local para converter string monetária/numérica para número válido
+  const parseCurrencyToNumber = (val) => {
+    if (val === undefined || val === null || val === '') return 0;
+    if (typeof val === 'number') return val;
+    // Remove pontos de milhar e substitui vírgula por ponto
+    const cleaned = String(val).replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
+    const parsed = parseFloat(cleaned);
+    return isNaN(parsed) ? 0 : parsed;
+  };
+
   // Estados para o Pedido Principal
   const [title, setTitle] = useState(task ? task.title : '');
   const [description, setDescription] = useState(task ? task.description : '');
   const [assigneeId, setAssigneeId] = useState(task ? (task.assignee_id || '') : '');
-  const [valorTotal, setValorTotal] = useState(task ? task.valor_total : '');
+  const [valorTotal, setValorTotal] = useState(task ? (task.valor_total ?? '') : '');
   const [priority, setPriority] = useState(task ? (task.priority || 'normal') : 'normal');
 
   // Estado para controle de exclusão
@@ -28,11 +38,9 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Carrega produtos cadastrados (O 'api' injeta o token automaticamente)
         const resProds = await api.get('/board/products');
         setProducts(resProds.data || []);
 
-        // Se for edição de tarefa existente, carrega as atividades/histórico
         if (task?.id) {
           const resAct = await api.get(`/board/tasks/${task.id}/activities`);
           setActivities(resAct.data || []);
@@ -51,7 +59,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     if (prod) {
       setTitle(prod.name);
       setValorTotal(prod.price);
-      setSelectedCasca(prod.cascas);
+      setSelectedCasca(prod.cascas || 1);
     }
   };
 
@@ -59,12 +67,16 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    const numericValue = parseCurrencyToNumber(valorTotal);
+
     const bodyData = {
       title,
       description,
       column_id: columnId,
       assignee_id: assigneeId ? Number(assigneeId) : null,
-      valor_total: Number(valorTotal) || 0,
+      valor_total: numericValue,
+      valor_unitario: numericValue,
+      qtd_casca: Number(selectedCasca) || 1,
       priority
     };
 
@@ -82,7 +94,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
   };
 
   /* ==========================================================================
-     🗑️ EXCLUSÃO DE PEDIDO (CORRIGIDO)
+     🗑️ EXCLUSÃO DE PEDIDO
      ========================================================================== */
   const handleDeleteTask = async () => {
     if (!task?.id) return;
@@ -96,9 +108,8 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
     setIsDeleting(true);
 
     try {
-      // Usando 'api.delete' -> envia o Bearer Token do localStorage no Header!
       await api.delete(`/board/tasks/${task.id}`);
-      onSave(); // Recarrega o quadro e fecha o modal
+      onSave();
     } catch (err) {
       console.error('❌ Erro ao excluir pedido:', err);
       const errorMsg = err.response?.data?.error || 'Erro ao excluir o pedido. Tente novamente.';
@@ -120,7 +131,6 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
       setSubtasks([...subtasks, res.data]);
       setNewSubtaskTitle('');
 
-      // Atualiza atividades localmente
       const resAct = await api.get(`/board/tasks/${task.id}/activities`);
       setActivities(resAct.data || []);
     } catch (err) {
@@ -175,7 +185,7 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
                   <option value="">-- Escolha um produto ou digite manualmente abaixo --</option>
                   {products.map(p => (
                     <option key={p.id} value={p.id}>
-                      {p.name} (R$ {Number(p.price).toFixed(2)} - {p.cascas} {p.cascas === 1 ? 'Casca' : 'Cascas'})
+                      {p.name} (R$ {parseCurrencyToNumber(p.price).toFixed(2)} - {p.cascas} {p.cascas === 1 ? 'Casca' : 'Cascas'})
                     </option>
                   ))}
                 </select>
@@ -190,7 +200,13 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
             <div className="field-row">
               <div className="field">
                 <label>Valor Total (R$)</label>
-                <input required type="number" step="0.01" value={valorTotal} onChange={(e) => setValorTotal(e.target.value)} />
+                <input 
+                  required 
+                  type="text" 
+                  value={valorTotal} 
+                  onChange={(e) => setValorTotal(e.target.value)} 
+                  placeholder="0,00"
+                />
               </div>
               <div className="field">
                 <label>Prioridade</label>
@@ -224,7 +240,6 @@ export default function TaskModal({ task, columnId, users, onClose, onSave }) {
                 {task ? 'Salvar Alterações' : 'Criar Pedido'}
               </button>
 
-              {/* Botão de Excluir exclusivo do modo edição */}
               {task?.id && (
                 <button
                   type="button"
