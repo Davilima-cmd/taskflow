@@ -1,13 +1,14 @@
 const express = require('express');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const config = require('../config/env');
 const { requireAuth } = require('../middleware/requireAuth');
 
 const router = express.Router();
 
-const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
-const JWT_EXPIRES_IN = '8h';
+const JWT_SECRET = config.jwt.secret;
+const JWT_EXPIRES_IN = config.jwt.expiresIn || '7d';
 
 const PALETTE = ['#6366f1', '#ec4899', '#22c55e', '#f59e0b', '#06b6d4', '#a855f7'];
 
@@ -21,6 +22,7 @@ function generateToken(user) {
       name: user.name,
       email: user.email,
       role: user.role,
+      company_id: user.company_id || null,
       is_admin: user.is_admin
     },
     JWT_SECRET,
@@ -30,39 +32,40 @@ function generateToken(user) {
 
 // 1. Registro de Usuário (Retorna o Usuário + Token)
 router.post('/register', async (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password, role, company_id } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ error: 'Preencha nome, e-mail e senha.' });
   }
 
   try {
-    const existingCheck = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+    const existingCheck = await db.query('SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL', [email]);
     
     if (existingCheck.rows.length > 0) {
       return res.status(409).json({ error: 'Já existe uma conta com esse e-mail.' });
     }
 
-    // Hash assíncrono para melhor performance sob carga
-    const hash = await bcrypt.hash(password, 10);
+    // Hash da senha
+    const hashedPassword = await bcrypt.hash(password, 10);
     const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-    const userRole = role || 'VENDEDOR';
+    const userRole = role || 'USER';
 
     const insertQuery = `
-      INSERT INTO users (name, email, password_hash, color, role) 
-      VALUES ($1, $2, $3, $4, $5) 
-      RETURNING id, is_admin
+      INSERT INTO users (name, email, password, color, role, company_id) 
+      VALUES ($1, $2, $3, $4, $5, $6) 
+      RETURNING id, company_id
     `;
     
-    const result = await db.query(insertQuery, [name, email, hash, color, userRole]);
-    const newUserId = result.rows[0].id;
-    const isAdmin = result.rows[0].is_admin || userRole === 'ADMIN';
+    const result = await db.query(insertQuery, [name, email, hashedPassword, color, userRole, company_id || null]);
+    const newUser = result.rows[0];
+    const isAdmin = userRole === 'ADMIN';
 
     const userPayload = { 
-      id: newUserId, 
+      id: newUser.id, 
       name, 
       email, 
       color, 
       role: userRole, 
+      company_id: newUser.company_id,
       is_admin: isAdmin 
     };
 
@@ -75,8 +78,8 @@ router.post('/register', async (req, res) => {
     });
 
   } catch (err) {
-    console.error('Erro detalhado no registro:', err);
-    return res.status(500).json({ error: 'Erro no banco de dados ao salvar usuário.' });
+    console.error('❌ Erro no registro:', err);
+    return res.status(500).json({ error: 'Erro ao salvar usuário no banco de dados.' });
   }
 });
 
@@ -89,20 +92,21 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
+    const result = await db.query('SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL', [email]);
     const row = result.rows[0];
 
     if (!row) {
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     }
 
-    // Comparação de senha assíncrona
-    const isPasswordValid = await bcrypt.compare(password, row.password_hash);
+    // Comparação de senha
+    const isPasswordValid = await bcrypt.compare(password, row.password);
     if (!isPasswordValid) {
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     }
 
-    const userRole = row.role || (row.is_admin ? 'ADMIN' : 'VENDEDOR');
+    const userRole = row.role || 'USER';
+    const isAdmin = userRole === 'ADMIN';
 
     const userPayload = { 
       id: row.id, 
@@ -110,8 +114,12 @@ router.post('/login', async (req, res) => {
       email: row.email, 
       color: row.color, 
       role: userRole,
-      is_admin: row.is_admin || userRole === 'ADMIN'
+      company_id: row.company_id,
+      is_admin: isAdmin
     };
+
+    // Atualiza a data do último login
+    await db.query('UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1', [row.id]);
 
     // Gera o Token JWT
     const token = generateToken(userPayload);
@@ -122,42 +130,57 @@ router.post('/login', async (req, res) => {
     });
 
   } catch (err) {
-    console.error('Erro detalhado no login:', err);
-    return res.status(500).json({ error: 'Erro no banco de dados.' });
+    console.error('❌ Erro no login:', err);
+    return res.status(500).json({ error: 'Erro interno ao autenticar.' });
   }
 });
 
 // 3. Checar Usuário Ativo / Validar Token (/me)
 router.get('/me', requireAuth, async (req, res) => {
   try {
-    // Busca dados atualizados diretamente do banco usando o ID do Token
-    const result = await db.query('SELECT id, name, email, color, role, is_admin FROM users WHERE id = $1', [req.user.id]);
+    const result = await db.query(
+      'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE id = $1 AND deleted_at IS NULL', 
+      [req.user.id]
+    );
     const user = result.rows[0];
 
     if (!user) {
       return res.status(404).json({ error: 'Usuário não encontrado.' });
     }
 
+    user.is_admin = user.role === 'ADMIN';
+
     return res.json({ user });
   } catch (err) {
-    console.error('Erro ao buscar dados do usuário atual:', err);
+    console.error('❌ Erro ao buscar dados do usuário atual:', err);
     return res.status(500).json({ error: 'Erro ao validar sessão.' });
   }
 });
 
-// 4. Logout (Instrução para o cliente remover o Token do LocalStorage)
+// 4. Logout
 router.post('/logout', (req, res) => {
-  return res.json({ ok: true, message: 'Logout realizado com sucesso. Remova o token no cliente.' });
+  return res.json({ ok: true, message: 'Logout realizado com sucesso.' });
 });
 
-// 5. Listar todos os usuários (Protegido por Autenticação)
+// 5. Listar usuários (Filtrado por Empresa do Usuário Logado)
 router.get('/users', requireAuth, async (req, res) => {
   try {
-    const result = await db.query('SELECT id, name, email, color, role, is_admin FROM users ORDER BY id ASC');
+    let queryText = 'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE deleted_at IS NULL';
+    const params = [];
+
+    // Se não for admin global, só enxerga os usuários da mesma empresa
+    if (!req.user.is_admin && req.user.company_id) {
+      queryText += ' AND company_id = $1';
+      params.push(req.user.company_id);
+    }
+
+    queryText += ' ORDER BY name ASC';
+
+    const result = await db.query(queryText, params);
     return res.json(result.rows);
   } catch (err) {
-    console.error('Erro detalhado ao buscar usuários:', err);
-    return res.status(500).json({ error: 'Erro ao buscar usuários.' });
+    console.error('❌ Erro ao buscar usuários:', err);
+    return res.status(500).json({ error: 'Erro ao buscar lista de usuários.' });
   }
 });
 
