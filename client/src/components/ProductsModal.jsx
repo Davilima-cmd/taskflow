@@ -18,6 +18,15 @@ export default function ProductsModal({ onClose }) {
   const [selectedIngredientId, setSelectedIngredientId] = useState('');
   const [ingredientQuantity, setIngredientQuantity] = useState('');
 
+  // Helper para formatar valores monetários/numéricos com segurança
+  const parseNumberSafely = (val) => {
+    if (val === undefined || val === null || val === '') return 0;
+    if (typeof val === 'number') return val;
+    const cleaned = String(val).replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
+    const parsed = parseFloat(cleaned);
+    return isNaN(parsed) ? 0 : parsed;
+  };
+
   const loadProducts = async () => {
     try {
       const r = await fetch('/api/board/products', { credentials: 'include' });
@@ -95,7 +104,7 @@ export default function ProductsModal({ onClose }) {
         credentials: 'include',
         body: JSON.stringify({
           ingredient_id: selectedIngredientId,
-          quantity: Number(ingredientQuantity)
+          quantity: parseNumberSafely(ingredientQuantity)
         })
       });
 
@@ -139,35 +148,48 @@ export default function ProductsModal({ onClose }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const formData = new FormData();
-    formData.append('name', name);
-    formData.append('description', description);
-    formData.append('price', Number(price));
-    formData.append('cascas', Number(cascas));
-    if (imageFile) {
-      formData.append('image', imageFile);
-    }
+    const numericPrice = parseNumberSafely(price);
+    const numericCascas = parseNumberSafely(cascas) || 1;
 
     const isEdit = Boolean(editingId);
     const url = isEdit ? `/api/board/products/${editingId}` : '/api/board/products';
     const method = isEdit ? 'PUT' : 'POST';
 
-    try {
-      const r = await fetch(url, {
-        method,
-        body: formData,
-        credentials: 'include',
+    let requestOptions = { method, credentials: 'include' };
+
+    // Se houver foto selecionada, envia via FormData
+    if (imageFile) {
+      const formData = new FormData();
+      formData.append('name', name);
+      formData.append('description', description);
+      formData.append('price', numericPrice);
+      formData.append('cascas', numericCascas);
+      formData.append('image', imageFile);
+      requestOptions.body = formData;
+    } else {
+      // Caso não haja foto, envia como JSON tradicional (evita erro se a API não usar Multer)
+      requestOptions.headers = { 'Content-Type': 'application/json' };
+      requestOptions.body = JSON.stringify({
+        name,
+        description,
+        price: numericPrice,
+        cascas: numericCascas
       });
+    }
+
+    try {
+      const r = await fetch(url, requestOptions);
 
       if (r.ok) {
         resetForm();
         loadProducts();
       } else {
-        const errData = await r.json();
-        alert(errData.error || `Erro ao ${isEdit ? 'atualizar' : 'cadastrar'} produto`);
+        const errData = await r.json().catch(() => ({}));
+        alert(errData.error || errData.message || `Erro ao ${isEdit ? 'atualizar' : 'cadastrar'} produto (Status ${r.status})`);
       }
     } catch (err) {
       console.error(`Erro ao ${isEdit ? 'atualizar' : 'cadastrar'} produto:`, err);
+      alert('Erro de conexão ao salvar produto. Verifique o servidor.');
     }
   };
 
@@ -189,8 +211,8 @@ export default function ProductsModal({ onClose }) {
 
   // Cálculo do Custo Total de Produção
   const totalRecipeCost = productIngredients.reduce((acc, curr) => {
-    const cost = Number(curr.cost_price ?? curr.unit_cost ?? 0);
-    return acc + (cost * Number(curr.quantity || 0));
+    const cost = parseNumberSafely(curr.cost_price ?? curr.unit_cost ?? 0);
+    return acc + (cost * parseNumberSafely(curr.quantity));
   }, 0);
 
   return (
@@ -213,13 +235,13 @@ export default function ProductsModal({ onClose }) {
                 <button type="button" onClick={() => setSelectedProductForRecipe(null)} style={{ background: '#3f3f46', border: 'none', color: '#fff', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '12px', marginBottom: '8px' }}>
                   ← Voltar para lista de produtos
                 </button>
-                <div style={{ color: '#fff', fontWeight: 'bold' }}>Preço de Venda: R$ {Number(selectedProductForRecipe.price).toFixed(2)}</div>
+                <div style={{ color: '#fff', fontWeight: 'bold' }}>Preço de Venda: R$ {parseNumberSafely(selectedProductForRecipe.price).toFixed(2)}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div style={{ fontSize: '12px', color: '#9ca3af' }}>CUSTO TOTAL DE INSUMOS</div>
                 <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#ef4444' }}>R$ {totalRecipeCost.toFixed(2)}</div>
                 <div style={{ fontSize: '11px', color: '#10b981', marginTop: '2px' }}>
-                  Lucro Est.: R$ {(Number(selectedProductForRecipe.price) - totalRecipeCost).toFixed(2)}
+                  Lucro Est.: R$ {(parseNumberSafely(selectedProductForRecipe.price) - totalRecipeCost).toFixed(2)}
                 </div>
               </div>
             </div>
@@ -229,7 +251,7 @@ export default function ProductsModal({ onClose }) {
               <select value={selectedIngredientId} onChange={(e) => setSelectedIngredientId(e.target.value)} required style={{ flex: 1, padding: '8px', background: '#27272a', color: '#fff', border: '1px solid #3f3f46', borderRadius: '6px' }}>
                 <option value="">Selecione um Insumo...</option>
                 {allIngredients.map(ing => (
-                  <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit}) — R$ {Number(ing.cost_price ?? ing.unit_cost ?? 0).toFixed(2)}/{ing.unit}</option>
+                  <option key={ing.id} value={ing.id}>{ing.name} ({ing.unit}) — R$ {parseNumberSafely(ing.cost_price ?? ing.unit_cost ?? 0).toFixed(2)}/{ing.unit}</option>
                 ))}
               </select>
 
@@ -244,7 +266,7 @@ export default function ProductsModal({ onClose }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <h4 style={{ margin: '10px 0 5px 0', color: '#fff' }}>Insumos da Receita ({productIngredients.length})</h4>
               {productIngredients.map((item) => {
-                const itemCost = Number(item.cost_price ?? item.unit_cost ?? 0) * Number(item.quantity || 0);
+                const itemCost = parseNumberSafely(item.cost_price ?? item.unit_cost ?? 0) * parseNumberSafely(item.quantity);
                 return (
                   <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#27272a', padding: '12px', borderRadius: '6px' }}>
                     <div>
@@ -287,7 +309,7 @@ export default function ProductsModal({ onClose }) {
 
               <div>
                 <label style={{ display: 'block', fontSize: '11px', color: '#9ca3af', marginBottom: '5px' }}>PREÇO DE VENDA (R$) *</label>
-                <input required type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" style={{ width: '100%', padding: '8px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
+                <input required type="text" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" style={{ width: '100%', padding: '8px', background: '#2d2d30', border: '1px solid #4b5563', color: '#fff', borderRadius: '6px' }} />
               </div>
 
               <div>
@@ -334,7 +356,7 @@ export default function ProductsModal({ onClose }) {
                       <div style={{ fontWeight: 'bold', color: '#fff' }}>{p.name}</div>
                       <div style={{ fontSize: '12px', color: '#9ca3af' }}>{p.description || 'Sem descrição'}</div>
                       <div style={{ display: 'flex', gap: '10px', marginTop: '4px', fontSize: '11px' }}>
-                        <span style={{ color: '#ec4899', fontWeight: 'bold' }}>R$ {Number(p.price).toFixed(2)}</span>
+                        <span style={{ color: '#ec4899', fontWeight: 'bold' }}>R$ {parseNumberSafely(p.price).toFixed(2)}</span>
                         <span style={{ color: '#38bdf8' }}>{p.cascas} {p.cascas === 1 ? 'Casca' : 'Cascas'}</span>
                       </div>
                     </div>
