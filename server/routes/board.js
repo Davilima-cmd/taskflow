@@ -9,12 +9,17 @@ router.use(requireAuth);
    🛠️ FUNÇÕES AUXILIARES DE TRATAMENTO
    ========================================== */
 
-// Helper para obter o ID do usuário vindo do JWT ou da Sessão
+// Helper para obter o ID do usuário
 function getUserId(req) {
   return req.user?.id || req.session?.user?.id || null;
 }
 
-// Transforma "50,00", 50.00 ou null em um número decimal válido para o PostgreSQL
+// Helper para obter o Tenant (company_id) do Usuário Logado
+function getCompanyId(req) {
+  return req.user?.company_id || null;
+}
+
+// Transforma "50,00", 50.00 ou null em um número decimal válido
 function parseMoney(val) {
   if (val === undefined || val === null || val === '') return 0;
   if (typeof val === 'number') return isNaN(val) ? 0 : val;
@@ -26,24 +31,38 @@ function parseMoney(val) {
 /* ==========================================
    📦 FUNÇÃO DE BAIXA AUTOMÁTICA DE ESTOQUE
    ========================================== */
-async function deductStockForProduct(productId, quantity = 1) {
+async function deductStockForProduct(productId, quantity = 1, companyId = null) {
   try {
-    const recipeQuery = `
+    let recipeQuery = `
       SELECT ingredient_id, quantity 
       FROM product_ingredients 
       WHERE product_id = $1
     `;
-    const recipeRes = await db.query(recipeQuery, [productId]);
+    const params = [productId];
+
+    if (companyId) {
+      recipeQuery += ` AND company_id = $2`;
+      params.push(companyId);
+    }
+
+    const recipeRes = await db.query(recipeQuery, params);
 
     for (const item of recipeRes.rows) {
       const totalDeduction = Number(item.quantity) * Number(quantity);
       
-      const updateStockQuery = `
+      let updateStockQuery = `
         UPDATE ingredients 
         SET stock_quantity = GREATEST(0, stock_quantity - $1) 
         WHERE id = $2
       `;
-      await db.query(updateStockQuery, [totalDeduction, item.ingredient_id]);
+      const stockParams = [totalDeduction, item.ingredient_id];
+
+      if (companyId) {
+        updateStockQuery += ` AND company_id = $3`;
+        stockParams.push(companyId);
+      }
+
+      await db.query(updateStockQuery, stockParams);
     }
   } catch (err) {
     console.error(`❌ Erro ao abater estoque para o produto ID ${productId}:`, err);
@@ -53,7 +72,7 @@ async function deductStockForProduct(productId, quantity = 1) {
 /* ==========================================
    💰 FUNÇÃO DE INTEGRAÇÃO COM FINANCEIRO
    ========================================== */
-async function syncFinancialReceivable(taskId, cliente, valorTotal, statusPagamento, formaPagamento) {
+async function syncFinancialReceivable(taskId, cliente, valorTotal, statusPagamento, formaPagamento, companyId = null) {
   const amount = parseMoney(valorTotal);
   if (amount <= 0) return;
 
@@ -65,23 +84,37 @@ async function syncFinancialReceivable(taskId, cliente, valorTotal, statusPagame
     const financialStatus = isPaid ? 'PAGO' : 'PENDENTE';
     const description = `Pedido #${taskId} - ${cliente || 'Cliente Balcão'}`;
 
-    // Tenta atualizar se já existir lançamento financeiro para essa tarefa
-    const checkQuery = `SELECT id FROM financial_records WHERE task_id = $1 LIMIT 1`;
-    const checkRes = await db.query(checkQuery, [taskId]).catch(() => ({ rows: [] }));
+    let checkQuery = `SELECT id FROM financial_records WHERE task_id = $1`;
+    const checkParams = [taskId];
+
+    if (companyId) {
+      checkQuery += ` AND company_id = $2`;
+      checkParams.push(companyId);
+    }
+
+    checkQuery += ` LIMIT 1`;
+    const checkRes = await db.query(checkQuery, checkParams).catch(() => ({ rows: [] }));
 
     if (checkRes.rows && checkRes.rows.length > 0) {
-      const updateFin = `
+      let updateFin = `
         UPDATE financial_records 
         SET amount = $1, status = $2, description = $3, payment_method = $4, updated_at = NOW()
         WHERE task_id = $5
       `;
-      await db.query(updateFin, [amount, financialStatus, description, formaPagamento || 'PIX', taskId]);
+      const updateParams = [amount, financialStatus, description, formaPagamento || 'PIX', taskId];
+
+      if (companyId) {
+        updateFin += ` AND company_id = $6`;
+        updateParams.push(companyId);
+      }
+
+      await db.query(updateFin, updateParams);
     } else {
       const insertFin = `
-        INSERT INTO financial_records (type, description, amount, status, payment_method, task_id, due_date)
-        VALUES ('RECEITA', $1, $2, $3, $4, $5, NOW())
+        INSERT INTO financial_records (type, description, amount, status, payment_method, task_id, due_date, company_id)
+        VALUES ('RECEITA', $1, $2, $3, $4, $5, NOW(), $6)
       `;
-      await db.query(insertFin, [description, amount, financialStatus, formaPagamento || 'PIX', taskId]);
+      await db.query(insertFin, [description, amount, financialStatus, formaPagamento || 'PIX', taskId, companyId]);
     }
   } catch (err) {
     console.warn('⚠️ Não foi possível sincronizar o Contas a Receber:', err.message);
@@ -95,7 +128,18 @@ async function syncFinancialReceivable(taskId, cliente, valorTotal, statusPagame
 // 1. LISTAR PRODUTOS
 router.get('/products', async (req, res) => {
   try {
-    const result = await db.query('SELECT * FROM products ORDER BY created_at DESC');
+    const companyId = getCompanyId(req);
+    let queryText = 'SELECT * FROM products WHERE deleted_at IS NULL';
+    const params = [];
+
+    if (companyId) {
+      queryText += ' AND company_id = $1';
+      params.push(companyId);
+    }
+
+    queryText += ' ORDER BY created_at DESC';
+
+    const result = await db.query(queryText, params);
     return res.json(result.rows || []);
   } catch (err) {
     console.error('❌ Erro ao buscar produtos:', err);
@@ -106,6 +150,7 @@ router.get('/products', async (req, res) => {
 // 2. CADASTRAR PRODUTO
 router.post('/products', async (req, res) => {
   const { name, description, price, cascas, image_url } = req.body;
+  const companyId = getCompanyId(req);
 
   if (!name || price === undefined) {
     return res.status(400).json({ error: 'Nome e preço são obrigatórios.' });
@@ -113,8 +158,8 @@ router.post('/products', async (req, res) => {
 
   try {
     const query = `
-      INSERT INTO products (name, description, price, cascas, image_url)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO products (name, description, price, cascas, image_url, company_id)
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING *
     `;
     const values = [
@@ -122,7 +167,8 @@ router.post('/products', async (req, res) => {
       description || '', 
       parseMoney(price), 
       parseInt(cascas) || 1, 
-      image_url || null
+      image_url || null,
+      companyId
     ];
     const result = await db.query(query, values);
 
@@ -137,9 +183,18 @@ router.post('/products', async (req, res) => {
 router.put('/products/:id', async (req, res) => {
   const { name, description, price, cascas, image_url } = req.body;
   const { id } = req.params;
+  const companyId = getCompanyId(req);
 
   try {
-    const checkProduct = await db.query('SELECT * FROM products WHERE id = $1', [id]);
+    let checkQuery = 'SELECT * FROM products WHERE id = $1 AND deleted_at IS NULL';
+    const params = [id];
+
+    if (companyId) {
+      checkQuery += ' AND company_id = $2';
+      params.push(companyId);
+    }
+
+    const checkProduct = await db.query(checkQuery, params);
     if (checkProduct.rows.length === 0) {
       return res.status(404).json({ error: 'Produto não encontrado.' });
     }
@@ -149,7 +204,7 @@ router.put('/products/:id', async (req, res) => {
     const query = `
       UPDATE products
       SET name = $1, description = $2, price = $3, cascas = $4, image_url = $5, updated_at = NOW()
-      WHERE id = $6
+      WHERE id = $6 ${companyId ? 'AND company_id = $7' : ''}
       RETURNING *
     `;
     const values = [
@@ -161,6 +216,8 @@ router.put('/products/:id', async (req, res) => {
       id
     ];
 
+    if (companyId) values.push(companyId);
+
     const result = await db.query(query, values);
     return res.json(result.rows[0]);
   } catch (err) {
@@ -169,14 +226,26 @@ router.put('/products/:id', async (req, res) => {
   }
 });
 
-// 4. EXCLUIR PRODUTO
+// 4. EXCLUIR PRODUTO (Soft Delete)
 router.delete('/products/:id', async (req, res) => {
   const { id } = req.params;
+  const companyId = getCompanyId(req);
+
   try {
     await db.query('DELETE FROM product_ingredients WHERE product_id = $1', [id]);
     await db.query('UPDATE tasks SET product_id = NULL WHERE product_id = $1', [id]);
 
-    const result = await db.query('DELETE FROM products WHERE id = $1 RETURNING id', [id]);
+    let deleteQuery = 'UPDATE products SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1';
+    const params = [id];
+
+    if (companyId) {
+      deleteQuery += ' AND company_id = $2';
+      params.push(companyId);
+    }
+
+    deleteQuery += ' RETURNING id';
+
+    const result = await db.query(deleteQuery, params);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Produto não encontrado.' });
@@ -196,7 +265,19 @@ router.delete('/products/:id', async (req, res) => {
 // LISTAR QUADRO COMPLETO
 router.get('/', async (req, res) => {
   try {
-    const boardResult = await db.query('SELECT * FROM boards ORDER BY id LIMIT 1');
+    const companyId = getCompanyId(req);
+
+    let boardQuery = 'SELECT * FROM boards';
+    const boardParams = [];
+
+    if (companyId) {
+      boardQuery += ' WHERE company_id = $1';
+      boardParams.push(companyId);
+    }
+
+    boardQuery += ' ORDER BY id LIMIT 1';
+
+    const boardResult = await db.query(boardQuery, boardParams);
     const board = boardResult.rows[0];
     
     if (!board) return res.json({ board: null, columns: [] });
@@ -208,7 +289,7 @@ router.get('/', async (req, res) => {
       SELECT tasks.*, users.name as assignee_name, users.color as assignee_color
       FROM tasks 
       LEFT JOIN users ON tasks.assignee_id = users.id
-      WHERE tasks.board_id = $1 
+      WHERE tasks.board_id = $1 AND tasks.deleted_at IS NULL
       ORDER BY tasks.position
     `;
     const tasksResult = await db.query(tasksQuery, [board.id]);
@@ -217,7 +298,7 @@ router.get('/', async (req, res) => {
     const subtasksResult = await db.query(`
       SELECT subtasks.* FROM subtasks 
       JOIN tasks ON subtasks.task_id = tasks.id 
-      WHERE tasks.board_id = $1
+      WHERE tasks.board_id = $1 AND tasks.deleted_at IS NULL
       ORDER BY subtasks.position ASC
     `, [board.id]).catch(() => ({ rows: [] }));
     
@@ -253,13 +334,19 @@ router.post('/tasks', async (req, res) => {
     valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
   } = req.body;
   
+  const companyId = getCompanyId(req);
+
   if (!title) return res.status(400).json({ error: 'O título do pedido é obrigatório.' });
 
   try {
     let targetColumnId = column_id;
 
     if (!targetColumnId) {
-      const firstColResult = await db.query('SELECT id FROM columns ORDER BY position ASC LIMIT 1');
+      let colQuery = 'SELECT id FROM columns';
+      if (companyId) colQuery += ' WHERE company_id = $1';
+      colQuery += ' ORDER BY position ASC LIMIT 1';
+
+      const firstColResult = await db.query(colQuery, companyId ? [companyId] : []);
       if (firstColResult.rows.length === 0) {
         return res.status(400).json({ error: 'Nenhuma coluna encontrada no quadro.' });
       }
@@ -279,7 +366,6 @@ router.post('/tasks', async (req, res) => {
     const parsedQuantity = parseInt(quantidade) || 1;
     let parsedTotal = parseMoney(valor_total);
 
-    // Se o valor total vier zerado, calcula automaticamente (quantidade * valor_unitario)
     if (parsedTotal === 0 && parsedUnit > 0) {
       parsedTotal = parsedUnit * parsedQuantity;
     }
@@ -291,27 +377,27 @@ router.post('/tasks', async (req, res) => {
         INSERT INTO tasks (
           board_id, column_id, title, description, priority, due_date, assignee_id, position,
           cliente, sabor, tamanho, tipo_casca, qtd_casca, quantidade,
-          valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+          valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id, company_id
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
         RETURNING id
       `;
 
       const result = await db.query(fullInsertQuery, [
         board_id, targetColumnId, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1,
         cliente || '', sabor || 'Outro', tamanho || '', tipo_casca || 'Preto', Number(qtd_casca) || 1, parsedQuantity,
-        parsedUnit, parsedTotal, status_pagamento || 'Pendente', forma_pagamento || 'PIX', vendedor || '', product_id || null
+        parsedUnit, parsedTotal, status_pagamento || 'Pendente', forma_pagamento || 'PIX', vendedor || '', product_id || null, companyId
       ]);
       newTaskId = result.rows[0].id;
     } catch (insertErr) {
       console.warn('⚠️ Erro ao inserir com colunas estendidas, usando fallback:', insertErr.message);
       
       const simpleInsertQuery = `
-        INSERT INTO tasks (board_id, column_id, title, description, priority, due_date, assignee_id, position)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO tasks (board_id, column_id, title, description, priority, due_date, assignee_id, position, company_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING id
       `;
       const fallbackResult = await db.query(simpleInsertQuery, [
-        board_id, targetColumnId, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1
+        board_id, targetColumnId, title, description || '', priority || 'normal', due_date || null, assignee_id || null, maxPos + 1, companyId
       ]);
       newTaskId = fallbackResult.rows[0].id;
     }
@@ -326,7 +412,7 @@ router.post('/tasks', async (req, res) => {
     }
 
     // 💸 Sincroniza automaticamente com o Contas a Receber
-    await syncFinancialReceivable(newTaskId, cliente, parsedTotal, status_pagamento, forma_pagamento);
+    await syncFinancialReceivable(newTaskId, cliente, parsedTotal, status_pagamento, forma_pagamento, companyId);
 
     return res.json({ id: newTaskId, valor_unitario: parsedUnit, valor_total: parsedTotal });
   } catch (err) {
@@ -343,8 +429,18 @@ router.put('/tasks/:id', async (req, res) => {
     valor_unitario, valor_total, status_pagamento, forma_pagamento, vendedor, product_id
   } = req.body;
 
+  const companyId = getCompanyId(req);
+
   try {
-    const taskCheck = await db.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
+    let checkQuery = 'SELECT * FROM tasks WHERE id = $1 AND deleted_at IS NULL';
+    const params = [req.params.id];
+
+    if (companyId) {
+      checkQuery += ' AND company_id = $2';
+      params.push(companyId);
+    }
+
+    const taskCheck = await db.query(checkQuery, params);
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
 
@@ -361,19 +457,24 @@ router.put('/tasks/:id', async (req, res) => {
         UPDATE tasks SET 
           title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5,
           cliente = $6, sabor = $7, tamanho = $8, tipo_casca = $9, qtd_casca = $10, quantidade = $11,
-          valor_unitario = $12, valor_total = $13, status_pagamento = $14, forma_pagamento = $15, vendedor = $16, product_id = $17
-        WHERE id = $18
+          valor_unitario = $12, valor_total = $13, status_pagamento = $14, forma_pagamento = $15, vendedor = $16, product_id = $17,
+          updated_at = NOW()
+        WHERE id = $18 ${companyId ? 'AND company_id = $19' : ''}
       `;
 
-      await db.query(updateQuery, [
+      const updateParams = [
         title ?? task.title, description ?? task.description, priority ?? task.priority, due_date ?? task.due_date, assignee_id ?? task.assignee_id,
         cliente ?? task.cliente, sabor ?? task.sabor, tamanho ?? task.tamanho, tipo_casca ?? task.tipo_casca, qtd_casca ?? task.qtd_casca,
         parsedQuantity, parsedUnit, parsedTotal, status_pagamento ?? task.status_pagamento,
         forma_pagamento ?? task.forma_pagamento, vendedor ?? task.vendedor, product_id ?? task.product_id, req.params.id
-      ]);
+      ];
+
+      if (companyId) updateParams.push(companyId);
+
+      await db.query(updateQuery, updateParams);
     } catch (upErr) {
       const simpleUpdateQuery = `
-        UPDATE tasks SET title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5 WHERE id = $6
+        UPDATE tasks SET title = $1, description = $2, priority = $3, due_date = $4, assignee_id = $5, updated_at = NOW() WHERE id = $6
       `;
       await db.query(simpleUpdateQuery, [
         title ?? task.title, description ?? task.description, priority ?? task.priority, due_date ?? task.due_date, assignee_id ?? task.assignee_id, req.params.id
@@ -381,7 +482,7 @@ router.put('/tasks/:id', async (req, res) => {
     }
 
     // 💸 Atualiza o lançamento no Financeiro
-    await syncFinancialReceivable(req.params.id, cliente ?? task.cliente, parsedTotal, status_pagamento ?? task.status_pagamento, forma_pagamento ?? task.forma_pagamento);
+    await syncFinancialReceivable(req.params.id, cliente ?? task.cliente, parsedTotal, status_pagamento ?? task.status_pagamento, forma_pagamento ?? task.forma_pagamento, companyId);
 
     return res.json({ ok: true, valor_unitario: parsedUnit, valor_total: parsedTotal });
   } catch (err) {
@@ -393,13 +494,22 @@ router.put('/tasks/:id', async (req, res) => {
 // MOVER TAREFA (DRAG AND DROP)
 router.put('/tasks/:id/move', async (req, res) => {
   const { column_id, position } = req.body;
+  const companyId = getCompanyId(req);
 
   if (!column_id) {
-    return res.status(400).json({ error: 'A coluna de destino é obrigatoria.' });
+    return res.status(400).json({ error: 'A coluna de destino é obrigatória.' });
   }
 
   try {
-    const taskCheck = await db.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
+    let checkQuery = 'SELECT * FROM tasks WHERE id = $1 AND deleted_at IS NULL';
+    const params = [req.params.id];
+
+    if (companyId) {
+      checkQuery += ' AND company_id = $2';
+      params.push(companyId);
+    }
+
+    const taskCheck = await db.query(checkQuery, params);
     if (taskCheck.rows.length === 0) return res.status(404).json({ error: 'Tarefa não encontrada.' });
     const task = taskCheck.rows[0];
 
@@ -412,7 +522,7 @@ router.put('/tasks/:id/move', async (req, res) => {
       newPosition = posCheck.rows[0].m + 1;
     }
 
-    await db.query('UPDATE tasks SET column_id = $1, position = $2 WHERE id = $3', [column_id, newPosition, req.params.id]);
+    await db.query('UPDATE tasks SET column_id = $1, position = $2, updated_at = NOW() WHERE id = $3', [column_id, newPosition, req.params.id]);
 
     if (targetCol && targetCol.name) {
       const colNameLower = targetCol.name.toLowerCase();
@@ -425,10 +535,10 @@ router.put('/tasks/:id/move', async (req, res) => {
         // Dá baixa no estoque do produto associado
         if (task.product_id) {
           const itemQuantity = Number(task.quantidade) || 1;
-          await deductStockForProduct(task.product_id, itemQuantity);
+          await deductStockForProduct(task.product_id, itemQuantity, companyId);
         }
         // Atualiza status financeiro para PAGO se concluído
-        await syncFinancialReceivable(task.id, task.cliente, task.valor_total, 'PAGO', task.forma_pagamento);
+        await syncFinancialReceivable(task.id, task.cliente, task.valor_total, 'PAGO', task.forma_pagamento, companyId);
       }
     }
 
@@ -442,19 +552,30 @@ router.put('/tasks/:id/move', async (req, res) => {
 // EXCLUIR TAREFA / PEDIDO
 router.delete('/tasks/:id', async (req, res) => {
   const { id } = req.params;
+  const companyId = getCompanyId(req);
 
   try {
     await db.query('DELETE FROM task_activities WHERE task_id = $1').catch(() => {});
     await db.query('DELETE FROM subtasks WHERE task_id = $1').catch(() => {});
     await db.query('DELETE FROM financial_records WHERE task_id = $1').catch(() => {});
 
-    const result = await db.query('DELETE FROM tasks WHERE id = $1 RETURNING id', [id]);
+    let deleteQuery = 'UPDATE tasks SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1';
+    const params = [id];
+
+    if (companyId) {
+      deleteQuery += ' AND company_id = $2';
+      params.push(companyId);
+    }
+
+    deleteQuery += ' RETURNING id';
+
+    const result = await db.query(deleteQuery, params);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Pedido não encontrado.' });
     }
 
-    return res.json({ ok: true, message: 'Pedido e financeiro associado excluídos com sucesso.' });
+    return res.json({ ok: true, message: 'Pedido removido com sucesso.' });
   } catch (err) {
     console.error('❌ Erro crítico ao excluir tarefa:', err);
     return res.status(500).json({ error: 'Erro ao excluir pedido.' });
@@ -464,9 +585,14 @@ router.delete('/tasks/:id', async (req, res) => {
 // CRIAR NOVA COLUNA
 router.post('/columns', async (req, res) => {
   const { name } = req.body;
+  const companyId = getCompanyId(req);
 
   try {
-    const boardResult = await db.query('SELECT id FROM boards ORDER BY id LIMIT 1');
+    let boardQuery = 'SELECT id FROM boards';
+    if (companyId) boardQuery += ' WHERE company_id = $1';
+    boardQuery += ' ORDER BY id LIMIT 1';
+
+    const boardResult = await db.query(boardQuery, companyId ? [companyId] : []);
     const board = boardResult.rows[0];
     if (!board) return res.status(500).json({ error: 'Nenhum quadro encontrado.' });
 
@@ -474,8 +600,8 @@ router.post('/columns', async (req, res) => {
     const maxPos = posCheck.rows[0].m;
 
     const result = await db.query(
-      'INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3) RETURNING id',
-      [board.id, name, maxPos + 1]
+      'INSERT INTO columns (board_id, name, position, company_id) VALUES ($1, $2, $3, $4) RETURNING id',
+      [board.id, name, maxPos + 1, companyId]
     );
 
     return res.json({ id: result.rows[0].id });
