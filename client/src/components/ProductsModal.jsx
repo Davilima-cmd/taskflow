@@ -69,6 +69,9 @@ export default function ProductsModal({ onClose }) {
   }, []);
 
   const resetForm = () => {
+    if (imagePreview && imageFile) {
+      URL.revokeObjectURL(imagePreview);
+    }
     setEditingId(null);
     setName('');
     setDescription('');
@@ -79,12 +82,12 @@ export default function ProductsModal({ onClose }) {
   };
 
   const handleEditClick = (product) => {
+    resetForm();
     setEditingId(product.id);
     setName(product.name || '');
     setDescription(product.description || '');
     setPrice(product.price || '');
     setCascas(product.cascas || 1);
-    setImageFile(null);
     setImagePreview(product.image_url || '');
   };
 
@@ -141,6 +144,10 @@ export default function ProductsModal({ onClose }) {
       return;
     }
 
+    if (imagePreview && imageFile) {
+      URL.revokeObjectURL(imagePreview);
+    }
+
     setImageFile(file);
     setImagePreview(URL.createObjectURL(file));
   };
@@ -157,7 +164,6 @@ export default function ProductsModal({ onClose }) {
 
     let requestOptions = { method, credentials: 'include' };
 
-    // Se houver foto selecionada, envia via FormData
     if (imageFile) {
       const formData = new FormData();
       formData.append('name', name);
@@ -167,7 +173,6 @@ export default function ProductsModal({ onClose }) {
       formData.append('image', imageFile);
       requestOptions.body = formData;
     } else {
-      // Caso não haja foto, envia como JSON tradicional (evita erro se a API não usar Multer)
       requestOptions.headers = { 'Content-Type': 'application/json' };
       requestOptions.body = JSON.stringify({
         name,
@@ -209,7 +214,6 @@ export default function ProductsModal({ onClose }) {
     }
   };
 
-  // Cálculo do Custo Total de Produção
   const totalRecipeCost = productIngredients.reduce((acc, curr) => {
     const cost = parseNumberSafely(curr.cost_price ?? curr.unit_cost ?? 0);
     return acc + (cost * parseNumberSafely(curr.quantity));
