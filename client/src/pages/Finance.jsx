@@ -1,12 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+
+// Helper para formatação de moeda no padrão BRL (pt-BR)
+const formatCurrency = (value) => {
+  const amount = Number(value) || 0;
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(amount);
+};
 
 export default function Finance() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const fetchFinanceData = async () => {
+  const fetchFinanceData = useCallback(async () => {
     setLoading(true);
     setError(false);
     try {
@@ -18,11 +27,11 @@ export default function Finance() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchFinanceData();
-  }, []);
+  }, [fetchFinanceData]);
 
   if (loading) {
     return (
@@ -44,11 +53,10 @@ export default function Finance() {
   // Cálculo seguro do Ticket Médio
   const faturamento = Number(summary.faturamento_total) || 0;
   const pedidos = Number(summary.total_pedidos) || 0;
-  const ticketMedio = pedidos > 0 ? (faturamento / pedidos).toFixed(2) : '0.00';
+  const ticketMedio = pedidos > 0 ? faturamento / pedidos : 0;
 
   return (
     <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
-      
       {/* Cabeçalho */}
       <div className="page-header">
         <div>
@@ -56,6 +64,7 @@ export default function Finance() {
           <p className="page-subtitle">Visão geral de faturamento, recebimentos e caixa do Red'elicias</p>
         </div>
         <button 
+          type="button"
           onClick={fetchFinanceData}
           className="btn-ghost"
           style={{ padding: '8px 14px', fontSize: '13px' }}
@@ -78,7 +87,7 @@ export default function Finance() {
         </div>
       )}
 
-      {/* Cards de Métricas Principais em Liquid Glass */}
+      {/* Cards de Métricas Principais */}
       <div style={{ 
         display: 'grid', 
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
@@ -92,7 +101,7 @@ export default function Finance() {
             Faturamento Total
           </span>
           <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--accent)', marginTop: '6px' }}>
-            R$ {Number(summary.faturamento_total || 0).toFixed(2)}
+            {formatCurrency(summary.faturamento_total)}
           </div>
           <div style={{ fontSize: '12px', color: 'var(--ink-muted)', marginTop: '4px' }}>
             {summary.total_pedidos || 0} pedidos no total
@@ -109,7 +118,7 @@ export default function Finance() {
             Total Recebido (Pago)
           </span>
           <div style={{ fontSize: '26px', fontWeight: 800, color: '#34d399', marginTop: '6px' }}>
-            R$ {Number(summary.total_pago || 0).toFixed(2)}
+            {formatCurrency(summary.total_pago)}
           </div>
         </div>
 
@@ -123,7 +132,7 @@ export default function Finance() {
             A Receber (Pendente)
           </span>
           <div style={{ fontSize: '26px', fontWeight: 800, color: '#fbbf24', marginTop: '6px' }}>
-            R$ {Number(summary.total_pendente || 0).toFixed(2)}
+            {formatCurrency(summary.total_pendente)}
           </div>
         </div>
 
@@ -133,13 +142,13 @@ export default function Finance() {
             Ticket Médio
           </span>
           <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--ink)', marginTop: '6px' }}>
-            R$ {ticketMedio}
+            {formatCurrency(ticketMedio)}
           </div>
         </div>
 
       </div>
 
-      {/* Tabela de Formas de Pagamento em Liquid Glass */}
+      {/* Tabela de Formas de Pagamento */}
       <div className="card" style={{ maxWidth: '680px', padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--glass-border)', background: 'rgba(255, 255, 255, 0.02)' }}>
           <h2 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--ink)', margin: 0 }}>Vendas por Forma de Pagamento</h2>
@@ -169,11 +178,11 @@ export default function Finance() {
                 </tr>
               ) : (
                 paymentMethods.map((pm, idx) => (
-                  <tr key={idx} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                    <td style={{ padding: '14px 20px', fontWeight: 600, color: 'var(--ink)' }}>{pm.metodo}</td>
-                    <td style={{ padding: '14px 20px', color: 'var(--ink-soft)' }}>{pm.qtd}</td>
+                  <tr key={pm.metodo || idx} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.05)' }}>
+                    <td style={{ padding: '14px 20px', fontWeight: 600, color: 'var(--ink)' }}>{pm.metodo || 'Outro'}</td>
+                    <td style={{ padding: '14px 20px', color: 'var(--ink-soft)' }}>{pm.qtd || 0}</td>
                     <td style={{ padding: '14px 20px', textAlign: 'right', fontFamily: 'monospace', color: '#34d399', fontWeight: 700 }}>
-                      R$ {Number(pm.total || 0).toFixed(2)}
+                      {formatCurrency(pm.total)}
                     </td>
                   </tr>
                 ))
