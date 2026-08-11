@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 
 const AuthContext = createContext({});
@@ -7,6 +7,24 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // Função centralizada para limpar storage e estado
+  const clearAuthData = useCallback(() => {
+    localStorage.removeItem('@Redelicias:token');
+    localStorage.removeItem('@Redelicias:user');
+    delete api.defaults.headers.common['Authorization'];
+    setUser(null);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/auth/logout');
+    } catch (err) {
+      // Ignora erro de requisição caso o token já esteja expirado
+    } finally {
+      clearAuthData();
+    }
+  }, [clearAuthData]);
+
   useEffect(() => {
     async function loadStorageData() {
       const storedToken = localStorage.getItem('@Redelicias:token');
@@ -14,20 +32,24 @@ export function AuthProvider({ children }) {
 
       if (storedToken && storedUser) {
         try {
+          // Injeta o token padrão no Axios
+          api.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
           setUser(JSON.parse(storedUser));
+
+          // Valida a sessão com o servidor
           const response = await api.get('/auth/me');
           setUser(response.data.user);
           localStorage.setItem('@Redelicias:user', JSON.stringify(response.data.user));
         } catch (error) {
           console.warn('⚠️ Token expirado ou inválido. Limpando sessão...');
-          logout();
+          clearAuthData();
         }
       }
       setLoading(false);
     }
 
     loadStorageData();
-  }, []);
+  }, [clearAuthData]);
 
   const login = async (email, password) => {
     try {
@@ -36,6 +58,9 @@ export function AuthProvider({ children }) {
 
       localStorage.setItem('@Redelicias:token', token);
       localStorage.setItem('@Redelicias:user', JSON.stringify(userData));
+
+      // Atualiza cabeçalho do Axios
+      api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
 
       setUser(userData);
       return userData;
@@ -53,23 +78,14 @@ export function AuthProvider({ children }) {
       localStorage.setItem('@Redelicias:token', token);
       localStorage.setItem('@Redelicias:user', JSON.stringify(userData));
 
+      // Atualiza cabeçalho do Axios
+      api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+
       setUser(userData);
       return userData;
     } catch (err) {
       const msg = err.response?.data?.error || 'Erro ao criar conta.';
       throw new Error(msg);
-    }
-  };
-
-  const logout = async () => {
-    try {
-      await api.post('/auth/logout');
-    } catch (err) {
-      // Ignora erro no logout se token expirou
-    } finally {
-      localStorage.removeItem('@Redelicias:token');
-      localStorage.removeItem('@Redelicias:user');
-      setUser(null);
     }
   };
 
