@@ -1,9 +1,43 @@
-import React, { useState, useEffect } from 'react';
-import api from '../services/api'; // 👈 Troque o axios direto pela sua instância com Interceptor!
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import api from '../services/api';
 import UserModal from '../components/UserModal';
 
-const initials = (name = '') =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+// Helper para extrair as iniciais do nome
+const initials = (name = '') => {
+  if (!name) return '';
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+};
+
+// Formata a data limite para o padrão brasileiro (DD/MM/AAAA)
+const formatDateLimit = (limitDate) => {
+  if (!limitDate) return '31/12/2999';
+  try {
+    const dateStr = String(limitDate).split('T')[0];
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+    return '31/12/2999';
+  } catch {
+    return '31/12/2999';
+  }
+};
+
+// Formata a data e hora do registro
+const formatDateTime = (dateVal) => {
+  if (!dateVal) return '-';
+  try {
+    const d = new Date(dateVal);
+    return isNaN(d.getTime()) ? '-' : d.toLocaleString('pt-BR');
+  } catch {
+    return '-';
+  }
+};
 
 export default function UserControl() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -12,31 +46,27 @@ export default function UserControl() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // 1. Busca os usuários do banco usando o token de autenticação
-  const fetchUsers = async () => {
+  // Busca os usuários do banco usando a instância do Axios
+  const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
-      
-      // Usa 'api' em vez de 'axios'. Teste '/users' (ou '/auth/users' se necessário)
       const res = await api.get('/users');
-      console.log('Dados do backend:', res.data);
-
       const data = Array.isArray(res.data) 
         ? res.data 
         : (res.data.users || res.data.data || []);
 
       setUsers(data);
     } catch (err) {
-      console.error('Erro ao buscar usuários:', err);
+      console.error('❌ Erro ao buscar usuários:', err);
       setUsers([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchUsers();
-  }, []);
+  }, [fetchUsers]);
 
   const handleOpenCreateModal = () => {
     setEditingUser(null);
@@ -48,6 +78,11 @@ export default function UserControl() {
     setIsModalOpen(true);
   };
 
+  const handleCloseModal = () => {
+    setIsModalOpen(false);
+    setEditingUser(null);
+  };
+
   const handleSaveUser = async (userData) => {
     try {
       if (editingUser) {
@@ -55,11 +90,10 @@ export default function UserControl() {
       } else {
         await api.post('/users', userData);
       }
-      setIsModalOpen(false);
-      setEditingUser(null);
+      handleCloseModal();
       fetchUsers();
     } catch (err) {
-      alert(err.response?.data?.error || 'Erro ao salvar usuário no servidor.');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Erro ao salvar usuário no servidor.');
     }
   };
 
@@ -71,7 +105,7 @@ export default function UserControl() {
       await api.delete(`/users/${id}`);
       fetchUsers();
     } catch (err) {
-      alert(err.response?.data?.error || 'Erro ao excluir usuário.');
+      alert(err.response?.data?.error || err.response?.data?.message || 'Erro ao excluir usuário.');
     }
   };
 
@@ -80,42 +114,23 @@ export default function UserControl() {
       await api.patch(`/users/${id}/toggle-status`);
       fetchUsers();
     } catch (err) {
-      alert('Erro ao alterar status do usuário.');
+      alert('Erro ao alterar status de suspensão do usuário.');
     }
   };
 
-  const filteredUsers = users.filter(user => {
-    if (!user) return false;
-    const name = user.name ? String(user.name).toLowerCase() : '';
-    const email = user.email ? String(user.email).toLowerCase() : '';
+  // Filtragem memoizada por nome e e-mail
+  const filteredUsers = useMemo(() => {
     const search = searchTerm.toLowerCase().trim();
+    if (!search) return users;
 
-    return name.includes(search) || email.includes(search);
-  });
+    return users.filter((user) => {
+      if (!user) return false;
+      const name = user.name ? String(user.name).toLowerCase() : '';
+      const email = user.email ? String(user.email).toLowerCase() : '';
 
-  const formatDateLimit = (limitDate) => {
-    if (!limitDate) return '31/12/2999';
-    try {
-      const dateStr = String(limitDate).split('T')[0];
-      const parts = dateStr.split('-');
-      if (parts.length === 3) {
-        return `${parts[2]}/${parts[1]}/${parts[0]}`;
-      }
-      return '31/12/2999';
-    } catch {
-      return '31/12/2999';
-    }
-  };
-
-  const formatDateTime = (dateVal) => {
-    if (!dateVal) return '-';
-    try {
-      const d = new Date(dateVal);
-      return isNaN(d.getTime()) ? '-' : d.toLocaleString('pt-BR');
-    } catch {
-      return '-';
-    }
-  };
+      return name.includes(search) || email.includes(search);
+    });
+  }, [users, searchTerm]);
 
   return (
     <div style={{ padding: '8px 4px', color: 'var(--ink)' }}>
@@ -127,6 +142,7 @@ export default function UserControl() {
         </div>
 
         <button 
+          type="button"
           onClick={handleOpenCreateModal}
           className="btn"
         >
@@ -140,11 +156,11 @@ export default function UserControl() {
           type="text" 
           placeholder="Pesquise por nome ou e-mail..."
           value={searchTerm}
-          onChange={e => setSearchTerm(e.target.value)}
+          onChange={(e) => setSearchTerm(e.target.value)}
         />
       </div>
 
-      {/* Tabela Principal */}
+      {/* Tabela Principal em Liquid Glass */}
       <div className="card" style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '780px' }}>
           <thead>
@@ -178,7 +194,7 @@ export default function UserControl() {
                 </td>
               </tr>
             ) : (
-              filteredUsers.map(user => {
+              filteredUsers.map((user) => {
                 const userRole = user.role || (user.is_admin ? 'ADMIN' : 'VENDEDOR');
                 return (
                   <tr key={user.id} style={{ 
@@ -215,9 +231,10 @@ export default function UserControl() {
                       </span>
                     </td>
 
-                    {/* Status Desativado */}
+                    {/* Status Desativado / Suspenso */}
                     <td style={{ padding: '14px 16px' }}>
                       <button 
+                        type="button"
                         onClick={() => toggleSuspended(user.id)}
                         style={{
                           padding: '4px 10px',
@@ -249,6 +266,7 @@ export default function UserControl() {
                     <td style={{ padding: '14px 16px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
                         <button 
+                          type="button"
                           onClick={() => handleOpenEditModal(user)}
                           className="btn-ghost"
                           style={{ padding: '5px 10px', fontSize: '12px' }}
@@ -256,6 +274,7 @@ export default function UserControl() {
                           ✏️ Editar
                         </button>
                         <button 
+                          type="button"
                           onClick={() => handleDeleteUser(user.id, user.name)}
                           style={{
                             padding: '5px 10px',
@@ -280,12 +299,10 @@ export default function UserControl() {
         </table>
       </div>
 
+      {/* Modal de Criação e Edição */}
       <UserModal 
         isOpen={isModalOpen}
-        onClose={() => {
-          setIsModalOpen(false);
-          setEditingUser(null);
-        }}
+        onClose={handleCloseModal}
         onSave={handleSaveUser}
         initialData={editingUser}
       />
