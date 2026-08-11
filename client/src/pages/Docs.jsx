@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 
 export default function Docs() {
   const [docs, setDocs] = useState([]);
@@ -9,19 +9,29 @@ export default function Docs() {
   const [searchFilter, setSearchFilter] = useState('');
   const saveTimer = useRef(null);
 
-  async function loadList() {
+  // Carrega a lista inicial de documentos
+  const loadList = useCallback(async (autoOpenFirst = false) => {
     try {
       const r = await fetch('/api/docs', { credentials: 'include' });
       const data = await r.json();
-      setDocs(Array.isArray(data) ? data : []);
-      if (!activeId && data.length > 0) openDoc(data[0].id);
+      const list = Array.isArray(data) ? data : [];
+      setDocs(list);
+
+      if (autoOpenFirst && list.length > 0) {
+        openDoc(list[0].id);
+      }
     } catch (err) {
       console.error('Erro ao carregar documentos:', err);
+      setDocs([]);
     }
-  }
+  }, []);
 
-  useEffect(() => { loadList(); }, []);
+  useEffect(() => {
+    loadList(true);
+    return () => clearTimeout(saveTimer.current);
+  }, [loadList]);
 
+  // Abre um documento específico
   async function openDoc(id) {
     try {
       const r = await fetch(`/api/docs/${id}`, { credentials: 'include' });
@@ -35,13 +45,14 @@ export default function Docs() {
     }
   }
 
+  // Cria um novo documento
   async function createDoc() {
     try {
       const r = await fetch('/api/docs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ title: 'Novo documento' }),
+        body: JSON.stringify({ title: 'Novo documento', content: '' }),
       });
       const data = await r.json();
       await loadList();
@@ -51,6 +62,7 @@ export default function Docs() {
     }
   }
 
+  // Exclui o documento ativo
   async function deleteDoc(id) {
     if (!window.confirm('Tem certeza de que deseja excluir este documento?')) return;
     try {
@@ -64,9 +76,18 @@ export default function Docs() {
     }
   }
 
+  // Agenda o auto-save com debounce de 600ms
   function scheduleSave(nextTitle, nextContent) {
     setSaved(false);
     clearTimeout(saveTimer.current);
+
+    // Atualiza o título na lista lateral imediatamente para UX fluida
+    setDocs((prevDocs) =>
+      prevDocs.map((doc) =>
+        doc.id === activeId ? { ...doc, title: nextTitle || 'Sem título' } : doc
+      )
+    );
+
     saveTimer.current = setTimeout(async () => {
       try {
         await fetch(`/api/docs/${activeId}`, {
@@ -76,14 +97,13 @@ export default function Docs() {
           body: JSON.stringify({ title: nextTitle, content: nextContent }),
         });
         setSaved(true);
-        loadList();
       } catch (err) {
         console.error('Erro ao salvar documento:', err);
       }
     }, 600);
   }
 
-  const filteredDocs = docs.filter(d => 
+  const filteredDocs = docs.filter((d) =>
     (d.title || 'Sem título').toLowerCase().includes(searchFilter.toLowerCase())
   );
 
@@ -100,7 +120,7 @@ export default function Docs() {
         </button>
       </div>
 
-      {/* Painel de Documentos em Liquid Glass */}
+      {/* Painel de Documentos */}
       <div style={{ 
         display: 'grid', 
         gridTemplateColumns: '280px 1fr', 
@@ -254,6 +274,7 @@ export default function Docs() {
                 </span>
 
                 <button 
+                  type="button"
                   onClick={() => deleteDoc(activeId)}
                   style={{
                     padding: '6px 14px',
