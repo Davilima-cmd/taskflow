@@ -4,7 +4,7 @@
 
 :root {
   /* Fundo Dark Profundo e Acetinado (macOS Dark Mode) */
-  --bg-deep: #000000;                
+  --bg-deep: #000000;             
   --bg-surface: rgba(28, 28, 30, 0.65);
   --bg-surface-hover: rgba(44, 44, 46, 0.75);
   
@@ -17,12 +17,12 @@
 
   /* Tipografia SF Apple Style */
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
-  --ink: #f5f5f7;                    /* Branco Apple */
+  --ink: #f5f5f7;                     /* Branco Apple */
   --ink-soft: #86868b;               /* Cinza Apple para textos secundários */
   --ink-muted: #6e6e73;
 
   /* Destaque (Accent) Red'elicias Slim */
-  --accent: #ff2d55;                 /* Rosa Rubi Vibrante Apple */
+  --accent: #ff2d55;                  /* Rosa Rubi Vibrante Apple */
   --accent-light: #ff375f;
   --accent-glow: rgba(255, 45, 85, 0.25);
 
@@ -44,7 +44,7 @@ html, body, #root {
   margin: 0;
 }
 
-/* Fundo Fundo Acetinado com Luz de Fundo Sutil */
+/* Fundo Acetinado com Luz de Fundo Sutil */
 body {
   font-family: var(--font-body);
   background-color: var(--bg-deep);
@@ -111,6 +111,7 @@ input, textarea, select {
   color: var(--ink);
   font-weight: 600;
   display: inline-block;
+  margin: 0;
 }
 
 .sidebar-logo {
@@ -202,6 +203,7 @@ input, textarea, select {
   border-radius: 6px;
   transition: all 0.2s ease;
 }
+
 .sidebar-logout:hover {
   color: var(--accent);
   background: rgba(255, 45, 85, 0.1);
@@ -255,17 +257,22 @@ input, textarea, select {
   position: relative;
   box-shadow: none;
 }
+
 .btn:hover {
   background: var(--accent-light);
   transform: scale(1.02);
 }
-.btn:active { transform: scale(0.98); }
+
+.btn:active { 
+  transform: scale(0.98); 
+}
 
 .btn-ghost {
   background: rgba(255, 255, 255, 0.08);
   color: var(--ink);
   border: 1px solid transparent;
 }
+
 .btn-ghost:hover {
   background: rgba(255, 255, 255, 0.14);
   color: #ffffff;
@@ -435,7 +442,9 @@ input, textarea, select {
   transform: translateY(-1px);
 }
 
-.task-card:active { cursor: grabbing; }
+.task-card:active { 
+  cursor: grabbing; 
+}
 
 .task-title {
   font-size: 13px;
@@ -461,6 +470,7 @@ input, textarea, select {
   padding: 2px 6px;
   border-radius: 4px;
 }
+
 .priority-low { background: rgba(48, 209, 88, 0.12); color: #30d158; }
 .priority-normal { background: rgba(142, 142, 147, 0.15); color: #8e8e93; }
 .priority-high { background: rgba(255, 159, 10, 0.15); color: #ff9f0a; }
@@ -484,6 +494,7 @@ input, textarea, select {
   margin-top: 4px;
   transition: all 0.2s ease;
 }
+
 .add-task-btn:hover {
   background: rgba(255, 255, 255, 0.05);
   color: #ffffff;
@@ -567,7 +578,9 @@ input, textarea, select {
   height: 5px;
 }
 
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-track { 
+  background: transparent; 
+}
 
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.15);
