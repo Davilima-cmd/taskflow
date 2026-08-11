@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 
 export default function Ingredients() {
@@ -18,7 +18,7 @@ export default function Ingredients() {
   const [minStock, setMinStock] = useState('');
 
   // Buscar insumos da API
-  const fetchIngredients = async () => {
+  const fetchIngredients = useCallback(async () => {
     try {
       setLoading(true);
       const res = await api.get('/ingredients');
@@ -28,20 +28,19 @@ export default function Ingredients() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchIngredients();
-  }, []);
+  }, [fetchIngredients]);
 
   const handleOpenForm = (ing = null) => {
     if (ing) {
       setEditingIngredient(ing);
       setName(ing.name || '');
       setUnit(ing.unit || 'g');
-      // 🛠️ CORRIGIDO: Parênteses adicionados para evitar conflito entre ?? e ||
-      setUnitCost((ing.unit_cost ?? ing.cost) || '');
-      setStockQuantity((ing.stock_quantity ?? ing.stock) || '');
+      setUnitCost((ing.unit_cost ?? ing.cost) ?? '');
+      setStockQuantity((ing.stock_quantity ?? ing.stock) ?? '');
       setMinStock(ing.min_stock ?? '');
     } else {
       setEditingIngredient(null);
@@ -106,6 +105,7 @@ export default function Ingredients() {
         </div>
 
         <button 
+          type="button"
           onClick={() => handleOpenForm()} 
           style={{ backgroundColor: '#e11d48', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}
         >
@@ -248,7 +248,10 @@ export default function Ingredients() {
               </tr>
             ) : (
               filteredIngredients.map((ing) => {
-                const isLowStock = Number(ing.stock_quantity ?? ing.stock ?? 0) <= Number(ing.min_stock ?? 0) && Number(ing.min_stock) > 0;
+                const stockQty = Number(ing.stock_quantity ?? ing.stock ?? 0);
+                const minStockQty = Number(ing.min_stock ?? 0);
+                const isLowStock = stockQty <= minStockQty && minStockQty > 0;
+                const cost = Number(ing.unit_cost ?? ing.cost ?? 0);
                 
                 return (
                   <tr key={ing.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
@@ -266,26 +269,28 @@ export default function Ingredients() {
                     </td>
 
                     <td style={{ padding: '12px 16px', fontFamily: 'monospace' }}>
-                      R$ {Number(ing.unit_cost ?? ing.cost ?? 0).toFixed(4)} / {ing.unit}
+                      R$ {cost.toFixed(4)} / {ing.unit}
                     </td>
 
                     <td style={{ padding: '12px 16px', fontWeight: isLowStock ? 'bold' : 'normal', color: isLowStock ? '#ef4444' : 'inherit' }}>
-                      {Number(ing.stock_quantity ?? ing.stock ?? 0)} {ing.unit}
+                      {stockQty} {ing.unit}
                     </td>
 
                     <td style={{ padding: '12px 16px', opacity: 0.7 }}>
-                      {Number(ing.min_stock ?? 0)} {ing.unit}
+                      {minStockQty} {ing.unit}
                     </td>
 
                     <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                         <button 
+                          type="button"
                           onClick={() => handleOpenForm(ing)} 
                           style={{ padding: '5px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid rgba(255, 255, 255, 0.2)', background: 'transparent', color: '#fff', cursor: 'pointer' }}
                         >
                           ✏️ Editar
                         </button>
                         <button 
+                          type="button"
                           onClick={() => handleDelete(ing.id, ing.name)}
                           style={{ padding: '5px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid rgba(239, 68, 68, 0.3)', background: 'rgba(239, 68, 68, 0.15)', color: '#fca5a5', cursor: 'pointer' }}
                         >
