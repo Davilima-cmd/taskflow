@@ -11,6 +11,8 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
     setError('');
     setLoading(true);
 
@@ -74,29 +76,41 @@ export default function Login() {
         {/* Formulário */}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div className="field">
-            <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--ink-soft, #ccc)' }}>
+            <label 
+              htmlFor="email-input"
+              style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--ink-soft, #ccc)' }}
+            >
               E-mail
             </label>
             <input 
+              id="email-input"
               type="email" 
+              autoComplete="email"
               placeholder="seuemail@redelicias.com" 
               value={email} 
               onChange={(e) => setEmail(e.target.value)} 
               required
+              disabled={loading}
               style={{ width: '100%' }}
             />
           </div>
 
           <div className="field">
-            <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--ink-soft, #ccc)' }}>
+            <label 
+              htmlFor="password-input"
+              style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--ink-soft, #ccc)' }}
+            >
               Senha
             </label>
             <input 
+              id="password-input"
               type="password" 
+              autoComplete="current-password"
               placeholder="••••••••" 
               value={password} 
               onChange={(e) => setPassword(e.target.value)} 
               required 
+              disabled={loading}
               style={{ width: '100%' }}
             />
           </div>
@@ -111,7 +125,9 @@ export default function Login() {
               padding: '12px',
               fontSize: '14px',
               fontWeight: '600',
-              justifyContent: 'center'
+              justifyContent: 'center',
+              opacity: loading ? 0.7 : 1,
+              cursor: loading ? 'not-allowed' : 'pointer'
             }}
           >
             {loading ? 'Entrando...' : 'Entrar no Sistema'}
