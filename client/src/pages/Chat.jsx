@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -14,13 +14,23 @@ export default function Chat() {
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
 
+  const scrollToBottom = useCallback(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
   useEffect(() => {
+    // Carrega o histórico via REST
     fetch(`/api/chat/${CHANNEL}/history`, { credentials: 'include' })
       .then((r) => r.json())
       .then((data) => setMessages(Array.isArray(data) ? data : []))
       .catch(() => setMessages([]));
 
-    socket = io('/', { withCredentials: true });
+    // Inicializa a conexão via WebSockets
+    socket = io('/', { 
+      withCredentials: true,
+      transports: ['websocket', 'polling']
+    });
+
     socket.emit('join', CHANNEL);
 
     // Escuta novas mensagens
@@ -28,17 +38,19 @@ export default function Chat() {
       setMessages((prev) => [...prev, msg]);
     });
 
-    // Escuta mensagens deletadas para remover da lista local em tempo real
+    // Escuta mensagens deletadas
     socket.on('chat:deleted', ({ id }) => {
       setMessages((prev) => prev.filter((m) => m.id !== id));
     });
 
-    return () => socket.disconnect();
+    return () => {
+      if (socket) socket.disconnect();
+    };
   }, []);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, filePreview]);
+    scrollToBottom();
+  }, [messages, filePreview, scrollToBottom]);
 
   const handleFileChange = (e) => {
     const file = e.target.files[0];
@@ -81,7 +93,6 @@ export default function Chat() {
     removeSelectedFile();
   }
 
-  // Função para acionar a exclusão via Socket
   function deleteMessage(id) {
     if (!window.confirm('Deseja excluir esta mensagem?')) return;
     socket.emit('chat:delete', { id, channel: CHANNEL });
@@ -122,13 +133,14 @@ export default function Chat() {
             </div>
           )}
 
-          {messages.map((m) => {
+          {messages.map((m, index) => {
             const isMe = m.user_id === user?.id || m.user_name === user?.name;
             const fileData = m.file || m.attachment;
+            const key = m.id || `${m.user_id}-${m.created_at}-${index}`;
 
             return (
               <div 
-                key={m.id || Math.random()} 
+                key={key} 
                 style={{
                   display: 'flex',
                   justifyContent: isMe ? 'flex-end' : 'flex-start',
@@ -152,14 +164,12 @@ export default function Chat() {
                   boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
                   color: 'var(--ink)'
                 }}>
-                  {/* Nome do Usuário */}
                   {!isMe && (
                     <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent)', marginBottom: '4px' }}>
                       {m.user_name}
                     </div>
                   )}
 
-                  {/* Anexo de Imagem ou Arquivo */}
                   {fileData && (
                     <div style={{ marginBottom: m.content ? '8px' : '0' }}>
                       {fileData.type?.startsWith('image/') || (typeof fileData === 'string' && fileData.startsWith('data:image')) ? (
@@ -192,14 +202,12 @@ export default function Chat() {
                     </div>
                   )}
 
-                  {/* Texto da Mensagem */}
                   {m.content && (
                     <div style={{ fontSize: '13.5px', lineHeight: '1.4', wordBreak: 'break-word' }}>
                       {m.content}
                     </div>
                   )}
 
-                  {/* Rodapé do Balão: Botão Excluir e Horário */}
                   <div style={{ 
                     display: 'flex',
                     alignItems: 'center',
@@ -209,6 +217,7 @@ export default function Chat() {
                   }}>
                     {isMe && m.id && (
                       <button
+                        type="button"
                         onClick={() => deleteMessage(m.id)}
                         title="Excluir mensagem"
                         style={{
@@ -259,6 +268,7 @@ export default function Chat() {
               <span style={{ fontSize: '12px', color: 'var(--ink-soft)' }}>{selectedFile.name}</span>
             </div>
             <button 
+              type="button"
               onClick={removeSelectedFile}
               style={{ background: 'none', border: 'none', color: '#f43f5e', cursor: 'pointer', fontSize: '16px' }}
             >
