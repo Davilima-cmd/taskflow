@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import RecipeModal from '../components/RecipeModal';
 
@@ -6,14 +6,14 @@ export default function Products() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  
+
   // Estado para Ficha Técnica
   const [showRecipeModal, setShowRecipeModal] = useState(null);
 
   // Estado para criação/edição de produto
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  
+
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [price, setPrice] = useState('');
@@ -23,7 +23,7 @@ export default function Products() {
   const [image, setImage] = useState('');
 
   // Carrega produtos
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
       const res = await api.get('/products');
@@ -33,11 +33,11 @@ export default function Products() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchProducts();
-  }, []);
+  }, [fetchProducts]);
 
   // Manipulação do Upload da Foto (converte para Base64)
   const handleImageUpload = (e) => {
@@ -87,8 +87,8 @@ export default function Products() {
     }
 
     const payload = {
-      name,
-      category,
+      name: name.trim(),
+      category: category.trim(),
       price: parseFloat(price),
       cost_price: costPrice ? parseFloat(costPrice) : 0,
       stock_quantity: stockQuantity !== '' ? parseInt(stockQuantity, 10) : 0,
@@ -136,7 +136,12 @@ export default function Products() {
           <p className="page-subtitle" style={{ opacity: 0.7 }}>Gerencie o catálogo, preços, custos de produção e fichas técnicas</p>
         </div>
 
-        <button onClick={() => handleOpenForm()} className="btn" style={{ backgroundColor: '#e11d48', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>
+        <button 
+          type="button" 
+          onClick={() => handleOpenForm()} 
+          className="btn" 
+          style={{ backgroundColor: '#e11d48', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}
+        >
           + Novo Produto
         </button>
       </div>
@@ -288,6 +293,7 @@ export default function Products() {
                 const cost = Number(p.cost_price || 0);
                 const priceVal = Number(p.price || 0);
                 const margin = priceVal > 0 && cost > 0 ? (((priceVal - cost) / priceVal) * 100).toFixed(0) : null;
+                const isLowStock = (p.stock_quantity || 0) <= (p.min_stock || 0) && (p.min_stock || 0) > 0;
 
                 return (
                   <tr key={p.id} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
@@ -345,8 +351,8 @@ export default function Products() {
 
                     <td style={{ padding: '12px 16px' }}>
                       <span style={{
-                        color: (p.stock_quantity || 0) <= (p.min_stock || 0) ? '#ef4444' : 'inherit',
-                        fontWeight: (p.stock_quantity || 0) <= (p.min_stock || 0) ? 'bold' : 'normal'
+                        color: isLowStock ? '#ef4444' : 'inherit',
+                        fontWeight: isLowStock ? 'bold' : 'normal'
                       }}>
                         {p.stock_quantity ?? 0} un
                       </span>
@@ -355,6 +361,7 @@ export default function Products() {
                     <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
                         <button 
+                          type="button"
                           onClick={() => setShowRecipeModal(p)} 
                           style={{
                             padding: '5px 10px',
@@ -370,6 +377,7 @@ export default function Products() {
                         </button>
 
                         <button 
+                          type="button"
                           onClick={() => handleOpenForm(p)} 
                           style={{
                             padding: '5px 10px',
@@ -385,6 +393,7 @@ export default function Products() {
                         </button>
                         
                         <button 
+                          type="button"
                           onClick={() => handleDelete(p.id, p.name)}
                           style={{
                             padding: '5px 10px',
@@ -413,6 +422,7 @@ export default function Products() {
         <RecipeModal 
           product={showRecipeModal} 
           onClose={() => setShowRecipeModal(null)} 
+          onSave={fetchProducts}
         />
       )}
     </div>
