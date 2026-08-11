@@ -9,6 +9,18 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
   const [limitDate, setLimitDate] = useState('2999-12-31');
   const [loading, setLoading] = useState(false);
 
+  // Fecha o modal ao pressionar a tecla ESC
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isOpen) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  // Inicializa ou limpa os campos com base nos dados recebidos
   useEffect(() => {
     if (initialData) {
       setName(initialData.name || '');
@@ -54,6 +66,8 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
     setLoading(true);
     try {
       await onSave(payload);
+    } catch (err) {
+      console.error('Erro ao salvar usuário:', err);
     } finally {
       setLoading(false);
     }
@@ -91,6 +105,8 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
         {/* Botão Fechar */}
         <button 
           onClick={onClose}
+          type="button"
+          aria-label="Fechar modal"
           style={{
             position: 'absolute',
             top: '20px',
@@ -214,6 +230,7 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
               type="button" 
               className="btn-ghost" 
               onClick={onClose}
+              disabled={loading}
               style={{ padding: '10px 18px', fontSize: '13px' }}
             >
               Cancelar
@@ -222,7 +239,13 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
               type="submit" 
               className="btn" 
               disabled={loading}
-              style={{ padding: '10px 20px', fontSize: '13px', fontWeight: 600 }}
+              style={{ 
+                padding: '10px 20px', 
+                fontSize: '13px', 
+                fontWeight: 600,
+                opacity: loading ? 0.7 : 1,
+                cursor: loading ? 'not-allowed' : 'pointer'
+              }}
             >
               {loading ? 'Salvando...' : '✓ Confirmar'}
             </button>
