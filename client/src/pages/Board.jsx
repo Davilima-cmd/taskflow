@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import ExcelJS from 'exceljs';
 import TaskModal from '../components/TaskModal';
 import api from '../services/api';
@@ -13,23 +13,25 @@ export default function Board() {
     monthSales: 0,
     lowStockCount: 0
   });
-  
-  const [activeTask, setActiveTask] = useState(null); 
-  const [isNewOrderOpen, setIsNewOrderOpen] = useState(false); 
+
+  const [activeTask, setActiveTask] = useState(null);
+  const [isNewOrderOpen, setIsNewOrderOpen] = useState(false);
   const [selectedColumnId, setSelectedColumnId] = useState(null);
   const [draggedTaskId, setDraggedTaskId] = useState(null);
 
   // Helper para formatar moeda com segurança
   const formatMoney = (val) => {
     if (val === undefined || val === null || val === '') return '0,00';
-    if (typeof val === 'number') return val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (typeof val === 'number') {
+      return val.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
     const cleaned = String(val).replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
     const parsed = parseFloat(cleaned);
     return isNaN(parsed) ? '0,00' : parsed.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
 
   // Carrega o quadro unificado, usuários e as métricas do Dashboard
-  const loadBoardData = async () => {
+  const loadBoardData = useCallback(async () => {
     try {
       const [resBoard, resUsers, resKpis] = await Promise.all([
         api.get('/board'),
@@ -41,7 +43,7 @@ export default function Board() {
         setBoard(resBoard.data.board);
         setColumns(resBoard.data.columns || []);
       }
-      
+
       if (resUsers.data) {
         setUsers(resUsers.data);
       }
@@ -52,11 +54,11 @@ export default function Board() {
     } catch (err) {
       console.error('❌ Erro ao buscar dados do quadro e KPIs:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadBoardData();
-  }, []);
+  }, [loadBoardData]);
 
   /* ==========================================
      📊 LÓGICA DE EXPORTAÇÃO PARA EXCEL (EXCELJS)
@@ -90,7 +92,6 @@ export default function Board() {
       return;
     }
 
-    // Criação da planilha com ExcelJS
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Pedidos');
 
@@ -112,11 +113,8 @@ export default function Board() {
     ];
 
     worksheet.addRows(allOrders);
-
-    // Estiliza o cabeçalho
     worksheet.getRow(1).font = { bold: true };
 
-    // Gera o arquivo e força o download
     const buffer = await workbook.xlsx.writeBuffer();
     const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = window.URL.createObjectURL(blob);
@@ -125,7 +123,9 @@ export default function Board() {
 
     a.href = url;
     a.download = `Relatorio_Pedidos_${today}.xlsx`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
   };
 
@@ -184,10 +184,9 @@ export default function Board() {
     const taskIdToMove = draggedTaskId;
     setDraggedTaskId(null);
 
-    // Envia a movimentação ao backend e atualiza as métricas
     try {
       await api.put(`/board/tasks/${taskIdToMove}/move`, { column_id: targetColumnId });
-      loadBoardData(); // Sincroniza KPIs e baixas de estoque
+      loadBoardData();
     } catch (err) {
       console.error('❌ Erro ao salvar movimento:', err);
       loadBoardData();
@@ -198,7 +197,7 @@ export default function Board() {
     <div className="board-page-container" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       
       {/* Cabeçalho do Quadro */}
-      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
         <div>
           <h1 className="page-title" style={{ fontSize: '24px', fontWeight: 'bold', margin: 0 }}>
             {board?.name || "Red'elicias ERP"}
@@ -210,6 +209,7 @@ export default function Board() {
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
           <button
+            type="button"
             onClick={handleExportToExcel}
             className="btn"
             style={{ 
@@ -229,6 +229,7 @@ export default function Board() {
           </button>
 
           <button 
+            type="button"
             className="btn"
             style={{
               backgroundColor: '#e11d48',
@@ -255,7 +256,6 @@ export default function Board() {
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', 
         gap: '16px' 
       }}>
-        {/* KPI 1: Faturamento Hoje */}
         <div style={{
           background: 'rgba(255, 255, 255, 0.03)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -272,7 +272,6 @@ export default function Board() {
           <span style={{ fontSize: '11px', opacity: 0.5 }}>{kpis.todayCount || 0} pedidos hoje</span>
         </div>
 
-        {/* KPI 2: Faturamento Mês */}
         <div style={{
           background: 'rgba(255, 255, 255, 0.03)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -289,7 +288,6 @@ export default function Board() {
           <span style={{ fontSize: '11px', opacity: 0.5 }}>Acumulado do mês corrente</span>
         </div>
 
-        {/* KPI 3: Pedidos em Produção */}
         <div style={{
           background: 'rgba(255, 255, 255, 0.03)',
           border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -306,7 +304,6 @@ export default function Board() {
           <span style={{ fontSize: '11px', opacity: 0.5 }}>No quadro Kanban</span>
         </div>
 
-        {/* KPI 4: Alerta de Estoque Crítico */}
         <div style={{
           background: kpis.lowStockCount > 0 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255, 255, 255, 0.03)',
           border: kpis.lowStockCount > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(255, 255, 255, 0.08)',
@@ -324,7 +321,7 @@ export default function Board() {
         </div>
       </div>
 
-      {/* Quadro Kanban Renderizado */}
+      {/* Quadro Kanban */}
       <div className="board-columns" style={{ display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '16px' }}>
         {columns.map(col => (
           <div 
@@ -345,7 +342,7 @@ export default function Board() {
           >
             <h3 className="board-column-header" style={{ 
               display: 'flex', 
-              justify: 'space-between', 
+              justifyContent: 'space-between', 
               alignItems: 'center', 
               fontSize: '15px', 
               margin: '0 0 16px 0' 
@@ -432,6 +429,7 @@ export default function Board() {
 
             {/* Botão rápido no rodapé da coluna */}
             <button 
+              type="button"
               className="add-task-btn"
               style={{
                 marginTop: '12px',
