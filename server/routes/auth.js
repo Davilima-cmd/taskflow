@@ -38,7 +38,6 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    // Removido 'AND deleted_at IS NULL'
     const existingCheck = await db.query('SELECT id FROM users WHERE email = $1', [email]);
     
     if (existingCheck.rows.length > 0) {
@@ -93,7 +92,6 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    // Removido 'AND deleted_at IS NULL'
     const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     const row = result.rows[0];
 
@@ -120,8 +118,8 @@ router.post('/login', async (req, res) => {
       is_admin: isAdmin
     };
 
-    // Atualiza a data do último login (garanta que essa coluna existe ou comente se necessário)
-    await db.query('UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1', [row.id]);
+    // 💡 Comentado para evitar erro no banco sem a coluna last_login_at
+    // await db.query('UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1', [row.id]);
 
     // Gera o Token JWT
     const token = generateToken(userPayload);
@@ -140,7 +138,6 @@ router.post('/login', async (req, res) => {
 // 3. Checar Usuário Ativo / Validar Token (/me)
 router.get('/me', requireAuth, async (req, res) => {
   try {
-    // Removido 'AND deleted_at IS NULL'
     const result = await db.query(
       'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE id = $1', 
       [req.user.id]
@@ -168,7 +165,6 @@ router.post('/logout', (req, res) => {
 // 5. Listar usuários (Filtrado por Empresa do Usuário Logado)
 router.get('/users', requireAuth, async (req, res) => {
   try {
-    // Removido 'WHERE deleted_at IS NULL'
     let queryText = 'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE 1=1';
     const params = [];
 
