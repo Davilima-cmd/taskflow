@@ -99,8 +99,17 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     }
 
-    // Comparação de senha
-    const isPasswordValid = await bcrypt.compare(password, row.password);
+    // Busca o hash gravado (suporta coluna 'password' ou 'password_hash')
+    const storedHash = row.password || row.password_hash;
+
+    // Se a coluna veio vazia ou nula, evita o crash no bcrypt
+    if (!storedHash) {
+      console.error(`❌ O usuário ${email} não possui uma hash de senha válida no banco.`);
+      return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
+    }
+
+    // Comparação de senha segura
+    const isPasswordValid = await bcrypt.compare(password, storedHash);
     if (!isPasswordValid) {
       return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     }
@@ -117,9 +126,6 @@ router.post('/login', async (req, res) => {
       company_id: row.company_id,
       is_admin: isAdmin
     };
-
-    // 💡 Comentado para evitar erro no banco sem a coluna last_login_at
-    // await db.query('UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1', [row.id]);
 
     // Gera o Token JWT
     const token = generateToken(userPayload);
