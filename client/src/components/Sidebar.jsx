@@ -1,4 +1,4 @@
-// Red'elicias Sidebar Component - Apple Slim & macOS Dark Glass
+// M85 ERP Sidebar Component - Apple Slim & macOS Dark Glass
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
