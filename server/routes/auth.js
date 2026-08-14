@@ -38,7 +38,8 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    const existingCheck = await db.query('SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL', [email]);
+    // Removido 'AND deleted_at IS NULL'
+    const existingCheck = await db.query('SELECT id FROM users WHERE email = $1', [email]);
     
     if (existingCheck.rows.length > 0) {
       return res.status(409).json({ error: 'Já existe uma conta com esse e-mail.' });
@@ -92,7 +93,8 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const result = await db.query('SELECT * FROM users WHERE email = $1 AND deleted_at IS NULL', [email]);
+    // Removido 'AND deleted_at IS NULL'
+    const result = await db.query('SELECT * FROM users WHERE email = $1', [email]);
     const row = result.rows[0];
 
     if (!row) {
@@ -118,7 +120,7 @@ router.post('/login', async (req, res) => {
       is_admin: isAdmin
     };
 
-    // Atualiza a data do último login
+    // Atualiza a data do último login (garanta que essa coluna existe ou comente se necessário)
     await db.query('UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = $1', [row.id]);
 
     // Gera o Token JWT
@@ -138,8 +140,9 @@ router.post('/login', async (req, res) => {
 // 3. Checar Usuário Ativo / Validar Token (/me)
 router.get('/me', requireAuth, async (req, res) => {
   try {
+    // Removido 'AND deleted_at IS NULL'
     const result = await db.query(
-      'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE id = $1 AND deleted_at IS NULL', 
+      'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE id = $1', 
       [req.user.id]
     );
     const user = result.rows[0];
@@ -165,7 +168,8 @@ router.post('/logout', (req, res) => {
 // 5. Listar usuários (Filtrado por Empresa do Usuário Logado)
 router.get('/users', requireAuth, async (req, res) => {
   try {
-    let queryText = 'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE deleted_at IS NULL';
+    // Removido 'WHERE deleted_at IS NULL'
+    let queryText = 'SELECT id, name, email, color, role, company_id, avatar_url FROM users WHERE 1=1';
     const params = [];
 
     // Se não for admin global, só enxerga os usuários da mesma empresa
