@@ -1,7 +1,7 @@
 {
-  "name": "taskflow-server",
+  "name": "m85-backend",
   "version": "1.0.0",
-  "description": "Taskflow Backend / Red'elicias ERP",
+  "description": "Taskflow Backend / M85 ERP",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
