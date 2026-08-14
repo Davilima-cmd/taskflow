@@ -25,7 +25,7 @@ export default function Stock() {
       }
     } catch (err) {
       console.error('❌ Erro ao buscar insumos:', err);
-    } font-sans {
+    } finally {
       setLoading(false);
     }
   }, []);
