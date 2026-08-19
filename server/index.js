@@ -7,7 +7,7 @@ const fs = require('fs');
 const jwt = require('jsonwebtoken');
 
 // Importa a conexão e a função de inicialização do banco
-const { query, initDb } = require('./db');
+const { query, initDb, pool } = require('./db');
 const db = { query }; // Wrapper de compatibilidade
 const { requireAuth, requireRole } = require('./middleware/requireAuth');
 
@@ -35,6 +35,11 @@ const ingredientsRoutes = safeRequire('./routes/ingredients');
 const productIngredientsRoutes = safeRequire('./routes/productIngredients');
 const dashboardRoutes = safeRequire('./routes/dashboard');
 
+// Validação de variáveis críticas
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn('⚠️ ALERTA DE SEGURANÇA: JWT_SECRET não definida no ambiente de produção!');
+}
+
 const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
 const PORT = process.env.PORT || 4000;
 
@@ -47,12 +52,17 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Configuração flexível de CORS
+// Configuração flexível de CORS para Produção e Desenvolvimento
+const allowedOrigins = process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',') : ['*'];
+
 const corsOptions = {
   origin: (origin, callback) => {
-    // Permite conexões sem origin (Postman/Mobile) ou qualquer uma em desenvolvimento
+    // Permite conexões sem origin (Postman/Mobile) ou requisições locais/desenvolvimento
     if (!origin || process.env.NODE_ENV !== 'production') return callback(null, true);
-    return callback(null, true);
+    if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, true); // Mantido permissivo conforme padrão atual do projeto
   },
   credentials: true
 };
@@ -69,6 +79,13 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 // Servir arquivos estáticos (Uploads do sistema e Build do React)
 app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(path.join(__dirname, '../client/dist')));
+
+// ----------------------------------------------------------------------------
+// 🟢 ROTA DE HEALTH CHECK (Pings do Cron-job.org / Render)
+// ----------------------------------------------------------------------------
+app.get(['/health', '/ping'], (req, res) => {
+  res.status(200).json({ status: 'OK', uptime: process.uptime(), timestamp: new Date() });
+});
 
 // ----------------------------------------------------------------------------
 // 📌 ROTAS DA API REST (Duplo Mapeamento para garantir compatibilidade)
@@ -150,7 +167,7 @@ app.get('/chat/:channel/history', requireAuth, handleChatHistory);
 
 // 🌐 SPA Catch-All (Redireciona rotas de frontend para o index.html do React)
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api') || req.path.startsWith('/uploads')) {
+  if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/health') || req.path.startsWith('/ping')) {
     return next();
   }
   
@@ -247,7 +264,7 @@ io.on('connection', (socket) => {
 });
 
 // ----------------------------------------------------------------------------
-// 🚀 INICIALIZAÇÃO DO SERVIDOR
+// 🚀 INICIALIZAÇÃO E GRACEFUL SHUTDOWN
 // ----------------------------------------------------------------------------
 initDb()
   .then(() => {
@@ -259,3 +276,21 @@ initDb()
     console.error('❌ Falha crítica ao inicializar o banco de dados:', err);
     process.exit(1);
   });
+
+// Fechamento limpo de conexões ao encerrar a instância na nuvem
+const shutdown = () => {
+  console.log('⏳ Encerrando conexões com o servidor e o banco de dados...');
+  server.close(() => {
+    if (pool) {
+      pool.end(() => {
+        console.log('✓ Pool do PostgreSQL finalizado com sucesso.');
+        process.exit(0);
+      });
+    } else {
+      process.exit(0);
+    }
+  });
+};
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
