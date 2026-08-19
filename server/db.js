@@ -5,28 +5,28 @@ require('dotenv').config();
 types.setTypeParser(1700, (val) => (val === null ? 0 : parseFloat(val)));
 types.setTypeParser(20, (val) => (val === null ? 0 : parseInt(val, 10)));
 
-// Configuração de Conexão (Suporta Render/Nuvem via DATABASE_URL ou Local)
+// Configuração de Conexão (Suporta Supabase/Render/Nuvem via DATABASE_URL ou Local)
 const connectionString = process.env.DATABASE_URL;
 
-const pool = new Pool(
-  connectionString
-    ? {
-        connectionString,
-        ssl: { rejectUnauthorized: false } // Compatibilidade automática com bancos em nuvem
-      }
-    : {
-        host: process.env.DB_HOST || 'localhost',
-        port: Number(process.env.DB_PORT) || 5432,
-        user: process.env.DB_USER || 'postgres',
-        password: process.env.DB_PASSWORD || '13032306',
-        database: process.env.DB_NAME || 'taskflow',
-        ssl: false
-      }
-);
+const poolConfig = connectionString
+  ? {
+      connectionString,
+      ssl: { rejectUnauthorized: false } // Necessário para o Supabase e Render
+    }
+  : {
+      host: process.env.DB_HOST || 'localhost',
+      port: Number(process.env.DB_PORT) || 5432,
+      user: process.env.DB_USER || 'postgres',
+      password: process.env.DB_PASSWORD, // Removida senha hardcoded por segurança
+      database: process.env.DB_NAME || 'taskflow',
+      ssl: false
+    };
+
+const pool = new Pool(poolConfig);
 
 const db = {
   query: (text, params) => pool.query(text, params),
-  
+
   exec: async (sql) => {
     try {
       await pool.query(sql);
@@ -206,15 +206,21 @@ const initDb = async () => {
       );
     `);
 
+    // Inicialização do Quadro Padrão se o banco estiver vazio
     const boardCheck = await pool.query('SELECT COUNT(*) FROM boards');
     if (parseInt(boardCheck.rows[0].count, 10) === 0) {
       const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS') RETURNING id");
       const boardId = boardRes.rows[0].id;
 
       const cols = ['PENDENTE', 'EM PRODUÇÃO', 'FINALIZADO', 'EMBALANDO', 'SEPARADO', 'ENTREGA', 'CONCLUÍDO'];
-      for (let i = 0; i < cols.length; i++) {
-        await pool.query('INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3)', [boardId, cols[i], i]);
-      }
+      
+      // Otimização: Inserção em paralelo para reduzir latência de rede na nuvem
+      await Promise.all(
+        cols.map((colName, index) =>
+          pool.query('INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3)', [boardId, colName, index])
+        )
+      );
+
       console.log('⚡ Banco de dados inicializado com sucesso!');
     }
 
