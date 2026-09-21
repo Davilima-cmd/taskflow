@@ -1,5 +1,6 @@
 const { Router } = require("express");
 const controller = require("./controller");
+const FornecedorController = require("./fornecedor/controller");
 const {
   requireAuth,
   requirePermission,
@@ -11,6 +12,14 @@ router.use(requireAuth);
 
 const adminOrManager = requireRole(["ADMIN", "GERENTE"]);
 
+// Fornecedor routes
+router.post("/fornecedor", (req, res) => FornecedorController.create(req, res));
+router.get("/fornecedor", (req, res) => FornecedorController.list(req, res));
+router.get("/fornecedor/:id", (req, res) => FornecedorController.getById(req, res));
+router.patch("/fornecedor/:id", (req, res) => FornecedorController.update(req, res));
+router.delete("/fornecedor/:id", (req, res) => FornecedorController.delete(req, res));
+
+// Cliente routes (legacy)
 router.get(
   "/clientes",
   requirePermission("integracao.cliente.visualizar"),
