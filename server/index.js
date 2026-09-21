@@ -7,11 +7,18 @@ const fs = require("node:fs");
 const jwt = require("jsonwebtoken");
 require("dotenv").config();
 
+<<<<<<< HEAD
 const { query, initDb, closeDb, exec } = require("./db");
 const db = { query };
 const { requireAuth } = require("./middleware/requireAuth");
 const { requestLogger, errorHandler } = require("./middleware/logger");
 const wsHub = require("./modules/_ws");
+=======
+// Importa a conexão e a função de inicialização do banco
+const { query, initDb, pool } = require('./db');
+const db = { query }; // Wrapper de compatibilidade
+const { requireAuth, requireRole } = require('./middleware/requireAuth');
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
 
 const authRoutes = require("./routes/auth");
 const companiesRoutes = require("./modules/companies/companiesRoutes");
@@ -29,8 +36,36 @@ const usuariosRoutes = require("./modules/usuarios");
 const integracaoRoutes = require("./modules/integracao");
 const estoqueRoutes = require("./modules/estoque");
 
+<<<<<<< HEAD
 const JWT_SECRET = process.env.JWT_SECRET;
 let PORT = Number(process.env.PORT) || 3001;
+=======
+// Módulos
+const companiesRoutes = require('./modules/companies/companiesRoutes');
+
+// Função auxiliar para carregar rotas opcionais com segurança
+const safeRequire = (routePath) => {
+  try {
+    return require(routePath);
+  } catch (err) {
+    console.warn(`⚠️ Rota opcional não encontrada (${routePath}). Ignorando...`);
+    return null;
+  }
+};
+
+const financeRoutes = safeRequire('./routes/finance');
+const ingredientsRoutes = safeRequire('./routes/ingredients');
+const productIngredientsRoutes = safeRequire('./routes/productIngredients');
+const dashboardRoutes = safeRequire('./routes/dashboard');
+
+// Validação de variáveis críticas
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn('⚠️ ALERTA DE SEGURANÇA: JWT_SECRET não definida no ambiente de produção!');
+}
+
+const JWT_SECRET = process.env.JWT_SECRET || 'redelicias_erp_secret_key_2026';
+const PORT = process.env.PORT || 4000;
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
 
 const app = express();
 const server = http.createServer(app);
@@ -40,6 +75,7 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+<<<<<<< HEAD
 const allowedOrigins = new Set(
   (
     process.env.CORS_ORIGINS ||
@@ -56,6 +92,19 @@ const corsOptions = {
       return callback(null, true);
     }
     return callback(new Error("Origem bloqueada pelo CORS."));
+=======
+// Configuração flexível de CORS para Produção e Desenvolvimento
+const allowedOrigins = process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(',') : ['*'];
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Permite conexões sem origin (Postman/Mobile) ou requisições locais/desenvolvimento
+    if (!origin || process.env.NODE_ENV !== 'production') return callback(null, true);
+    if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, true); // Mantido permissivo conforme padrão atual do projeto
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
   },
   credentials: true,
 };
@@ -72,8 +121,21 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 app.use(requestLogger);
 
+<<<<<<< HEAD
 app.use("/uploads", express.static(uploadsDir));
 app.use(express.static(path.join(__dirname, "../client/dist")));
+=======
+// ----------------------------------------------------------------------------
+// 🟢 ROTA DE HEALTH CHECK (Pings do Cron-job.org / Render)
+// ----------------------------------------------------------------------------
+app.get(['/health', '/ping'], (req, res) => {
+  res.status(200).json({ status: 'OK', uptime: process.uptime(), timestamp: new Date() });
+});
+
+// ----------------------------------------------------------------------------
+// 📌 ROTAS DA API REST (Duplo Mapeamento para garantir compatibilidade)
+// ----------------------------------------------------------------------------
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
 
 // ============================================================================
 // ??? RUTAS DA API REST (/api/...)
@@ -281,9 +343,18 @@ const _shutdown = async (signal) => {
 process.on("SIGINT", () => _shutdown("SIGINT"));
 process.on("SIGTERM", () => _shutdown("SIGTERM"));
 
+<<<<<<< HEAD
 app.use((req, res, next) => {
   const requestPath = req.originalUrl || req.url || req.path || "/";
   if (requestPath.startsWith("/api") || requestPath.startsWith("/uploads")) {
+=======
+app.get('/api/chat/:channel/history', requireAuth, handleChatHistory);
+app.get('/chat/:channel/history', requireAuth, handleChatHistory);
+
+// 🌐 SPA Catch-All (Redireciona rotas de frontend para o index.html do React)
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/health') || req.path.startsWith('/ping')) {
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
     return next();
   }
   const indexPath = path.join(__dirname, "../client/dist/index.html");
@@ -302,4 +373,103 @@ app.use("/api", (req, res) => {
 });
 app.use(errorHandler);
 
+<<<<<<< HEAD
 module.exports = { app, server, io, db, JWT_SECRET, PORT, initDb, closeDb };
+=======
+io.on('connection', (socket) => {
+  const user = socket.user;
+
+  socket.on('join', (channel) => {
+    socket.join(channel);
+  });
+
+  socket.on('chat:message', async ({ channel, content, file }) => {
+    if (!user || (!content && !file)) return;
+
+    const targetChannel = channel || 'geral';
+    const textContent = content ? content.trim() : '';
+
+    try {
+      let insertedId = Date.now();
+
+      try {
+        const insertQuery = `
+          INSERT INTO messages (channel, user_id, content) 
+          VALUES ($1, $2, $3) 
+          RETURNING id
+        `;
+        const dbRes = await db.query(insertQuery, [targetChannel, user.id, textContent]);
+        if (dbRes.rows && dbRes.rows[0]) {
+          insertedId = dbRes.rows[0].id;
+        }
+      } catch (dbErr) {
+        console.warn('⚠️ Nota da base de dados no chat:', dbErr.message);
+      }
+
+      const message = {
+        id: insertedId,
+        channel: targetChannel,
+        content: textContent,
+        file: file || null,
+        user_id: user.id,
+        user_name: user.name || 'Usuário',
+        user_color: user.color || '#e11d48',
+        created_at: new Date().toISOString(),
+      };
+
+      io.to(targetChannel).emit('chat:message', message);
+    } catch (err) {
+      console.error('❌ Erro ao processar mensagem no chat:', err);
+    }
+  });
+
+  socket.on('chat:delete', async ({ id, channel }) => {
+    if (!user || !id) return;
+
+    try {
+      try {
+        const deleteQuery = `DELETE FROM messages WHERE id = $1 AND user_id = $2`;
+        await db.query(deleteQuery, [id, user.id]);
+      } catch (dbErr) {
+        console.warn('⚠️ Nota ao deletar do banco:', dbErr.message);
+      }
+
+      io.to(channel || 'geral').emit('chat:deleted', { id });
+    } catch (err) {
+      console.error('❌ Erro ao deletar mensagem:', err);
+    }
+  });
+});
+
+// ----------------------------------------------------------------------------
+// 🚀 INICIALIZAÇÃO E GRACEFUL SHUTDOWN
+// ----------------------------------------------------------------------------
+initDb()
+  .then(() => {
+    server.listen(PORT, '0.0.0.0', () => {
+      console.log(`🚀 Red'elicias ERP Server rodando na porta ${PORT}!`);
+    });
+  })
+  .catch((err) => {
+    console.error('❌ Falha crítica ao inicializar o banco de dados:', err);
+    process.exit(1);
+  });
+
+// Fechamento limpo de conexões ao encerrar a instância na nuvem
+const shutdown = () => {
+  console.log('⏳ Encerrando conexões com o servidor e o banco de dados...');
+  server.close(() => {
+    if (pool) {
+      pool.end(() => {
+        console.log('✓ Pool do PostgreSQL finalizado com sucesso.');
+        process.exit(0);
+      });
+    } else {
+      process.exit(0);
+    }
+  });
+};
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c

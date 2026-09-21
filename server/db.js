@@ -1,6 +1,7 @@
 const sql = require("mssql");
 require("dotenv").config();
 
+<<<<<<< HEAD
 function buildConfig() {
   const encrypt =
     String(process.env.DB_ENCRYPT || "true").toLowerCase() !== "false";
@@ -9,6 +10,71 @@ function buildConfig() {
     throw new Error(
       "DB_TRUST_CERT=true não é permitido em produção; valide o certificado do SQL Server.",
     );
+=======
+// Force o retorno de NUMERIC/DECIMAL (OID 1700) e INT8 (OID 20) como números nativos JS
+types.setTypeParser(1700, (val) => (val === null ? 0 : parseFloat(val)));
+types.setTypeParser(20, (val) => (val === null ? 0 : parseInt(val, 10)));
+
+// Configuração de Conexão (Suporta Supabase/Render/Nuvem via DATABASE_URL ou Local)
+const connectionString = process.env.DATABASE_URL;
+
+const poolConfig = connectionString
+  ? {
+      connectionString,
+      ssl: { rejectUnauthorized: false } // Necessário para o Supabase e Render
+    }
+  : {
+      host: process.env.DB_HOST || 'localhost',
+      port: Number(process.env.DB_PORT) || 5432,
+      user: process.env.DB_USER || 'postgres',
+      password: process.env.DB_PASSWORD, // Removida senha hardcoded por segurança
+      database: process.env.DB_NAME || 'taskflow',
+      ssl: false
+    };
+
+const pool = new Pool(poolConfig);
+
+const db = {
+  query: (text, params) => pool.query(text, params),
+
+  exec: async (sql) => {
+    try {
+      await pool.query(sql);
+    } catch (err) {
+      console.error('❌ Erro ao executar query de estrutura:', err);
+      throw err;
+    }
+  },
+
+  pool
+};
+
+const applyMigrations = async () => {
+  try {
+    // Migrações de Usuários
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS color VARCHAR(50) DEFAULT '#6366f1';`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT FALSE;`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN DEFAULT FALSE;`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS limit_date VARCHAR(50) DEFAULT '2999-12-31';`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
+    await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'VENDEDOR';`);
+
+    await db.query(`UPDATE users SET role = 'ADMIN', is_admin = TRUE WHERE id = 1 OR role = 'admin';`);
+
+    // Migrações de Tarefas
+    await db.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS priority VARCHAR(50) DEFAULT 'normal';`);
+
+    // Migrações de Produtos
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT DEFAULT '';`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS cascas INTEGER DEFAULT 1;`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS image_url TEXT;`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
+    await db.query(`ALTER TABLE products ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;`);
+
+    console.log('✓ Migrações de segurança e produtos aplicadas.');
+  } catch (err) {
+    console.log('ℹ️ Nota de migração:', err.message);
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
   }
 
   if (process.env.DATABASE_URL) {
@@ -782,6 +848,7 @@ const initDb = async () => {
       )`,
     );
 
+<<<<<<< HEAD
     await createTable(
       "payment_receipts",
       `CREATE TABLE payment_receipts (
@@ -837,6 +904,24 @@ const initDb = async () => {
         );
       }
       console.log("? Quadro inicial RED'ELICIAS criado.");
+=======
+    // Inicialização do Quadro Padrão se o banco estiver vazio
+    const boardCheck = await pool.query('SELECT COUNT(*) FROM boards');
+    if (parseInt(boardCheck.rows[0].count, 10) === 0) {
+      const boardRes = await pool.query("INSERT INTO boards (name) VALUES ('RED''ELICIAS') RETURNING id");
+      const boardId = boardRes.rows[0].id;
+
+      const cols = ['PENDENTE', 'EM PRODUÇÃO', 'FINALIZADO', 'EMBALANDO', 'SEPARADO', 'ENTREGA', 'CONCLUÍDO'];
+      
+      // Otimização: Inserção em paralelo para reduzir latência de rede na nuvem
+      await Promise.all(
+        cols.map((colName, index) =>
+          pool.query('INSERT INTO columns (board_id, name, position) VALUES ($1, $2, $3)', [boardId, colName, index])
+        )
+      );
+
+      console.log('⚡ Banco de dados inicializado com sucesso!');
+>>>>>>> 902685b7f0ef7f67ecbceb3085921c6faa04f49c
     }
 
     console.log("? Banco de dados inicializado com sucesso!");
