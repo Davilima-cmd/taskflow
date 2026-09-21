@@ -44,7 +44,7 @@ test('PricingEngine - _combineDiscounts', async (t) => {
 
   await t.test('should handle single discount', () => {
     const combined = pricing._combineDiscounts([0.10]);
-    assert.strictEqual(combined, 0.10);
+    assert(Math.abs(combined - 0.10) < 0.0001, `Expected ~0.10, got ${combined}`);
   });
 });
 

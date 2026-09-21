@@ -1,6 +1,6 @@
 const PdvRepository = require("./repository");
 const PedidosService = require("../pedidos/service");
-const FinanceiroService = require("../financeiro/service");
+const EventBus = require("../_events");
 
 function normalizePdvPayload(payload = {}) {
   const items = Array.isArray(payload.items)
@@ -113,7 +113,7 @@ const PdvService = {
       title: payload.customer_name
         ? `Venda PDV - ${payload.customer_name}`
         : "Venda PDV",
-      cliente: payload.customer_name || "Cliente Balc?o",
+      cliente: payload.customer_name || "Cliente Balcão",
       customer_id: payload.customer_id || null,
       seller_id: payload.seller_id || null,
       vendedor: payload.seller_name || "",
@@ -125,18 +125,20 @@ const PdvService = {
       company_id: user.company_id || null,
     });
 
-    // Registra la venta como PAGADA en el libro financiero
+    // Emit event for other modules (e.g., Financeiro) to handle payment
     if (
       payload.status_pagamento === undefined ||
       String(payload.status_pagamento || "")
         .toLowerCase()
         .includes("pago")
     ) {
-      await FinanceiroService.markPaidForReference(
-        "pedido",
-        order.id,
-        user.company_id || null,
-      );
+      EventBus.emit("pdv_venda_realizada", {
+        pedido_id: order.id,
+        company_id: user.company_id || null,
+        amount: order.total_venda || 0,
+        customer_id: payload.customer_id || null,
+        timestamp: new Date().toISOString(),
+      });
     }
 
     return order;
@@ -148,7 +150,14 @@ const PdvService = {
       status_pagamento: "Pago",
       paid_at: new Date(),
     });
-    await FinanceiroService.markPaidForReference("pedido", id, companyId);
+
+    // Emit event for Financeiro module to process payment
+    EventBus.emit("pdv_pedido_pago", {
+      pedido_id: id,
+      company_id: companyId,
+      timestamp: new Date().toISOString(),
+    });
+
     return updated;
   },
 
