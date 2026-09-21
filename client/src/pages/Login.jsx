@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
+/**
+ * Tela de acesso — layout Kinetic (frontend_html_reference · Image 15).
+ * Marca âmbar, cartão branco com elevação Level 3, campos de 40px com foco
+ * âmbar e botão primário pill.
+ */
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,113 +32,55 @@ export default function Login() {
   };
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: '100vh',
-      width: '100vw',
-      background: '#0f0f12',
-      padding: '20px'
-    }}>
-      <div className="card" style={{
-        width: '100%',
-        maxWidth: '400px',
-        padding: '32px',
-        borderRadius: '16px',
-        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)'
-      }}>
-        {/* Cabeçalho */}
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <h1 style={{ 
-            fontSize: '24px', 
-            fontWeight: '700', 
-            color: 'var(--ink, #fff)',
-            marginBottom: '8px'
-          }}>
-            🍓 Red'elicias
-          </h1>
-          <p style={{ fontSize: '14px', color: 'var(--ink-soft, #888)' }}>
-            ERP Gerencial — Acesse sua conta
-          </p>
+    <div className="auth-screen">
+      <div className="auth-card">
+        {/* Marca */}
+        <div className="auth-mark">
+          <span className="ms" style={{ fontSize: 26 }}>dataset</span>
         </div>
 
-        {/* Mensagem de Erro */}
-        {error && (
-          <div style={{
-            padding: '10px 14px',
-            borderRadius: '8px',
-            background: 'rgba(239, 68, 68, 0.15)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: '#fca5a5',
-            fontSize: '13px',
-            marginBottom: '20px',
-            textAlign: 'center'
-          }}>
-            {error}
-          </div>
-        )}
+        <h1 className="auth-brand">Red&apos;elicias</h1>
+        <p className="auth-sub">ERP Gerencial — acesse sua conta</p>
+
+        {/* Erro */}
+        {error && <div className="auth-error" role="alert">{error}</div>}
 
         {/* Formulário */}
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={handleSubmit} style={{ textAlign: 'left' }}>
           <div className="field">
-            <label 
-              htmlFor="email-input"
-              style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--ink-soft, #ccc)' }}
-            >
-              E-mail
-            </label>
-            <input 
+            <label htmlFor="email-input">E-mail</label>
+            <input
               id="email-input"
-              type="email" 
+              type="email"
               autoComplete="email"
-              placeholder="seuemail@redelicias.com" 
-              value={email} 
-              onChange={(e) => setEmail(e.target.value)} 
+              placeholder="seuemail@redelicias.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
               disabled={loading}
-              style={{ width: '100%' }}
             />
           </div>
 
           <div className="field">
-            <label 
-              htmlFor="password-input"
-              style={{ display: 'block', marginBottom: '6px', fontSize: '13px', color: 'var(--ink-soft, #ccc)' }}
-            >
-              Senha
-            </label>
-            <input 
+            <label htmlFor="password-input">Senha</label>
+            <PasswordInput
               id="password-input"
-              type="password" 
               autoComplete="current-password"
-              placeholder="••••••••" 
-              value={password} 
-              onChange={(e) => setPassword(e.target.value)} 
-              required 
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
-              style={{ width: '100%' }}
             />
           </div>
 
-          <button 
-            type="submit" 
-            className="btn" 
-            disabled={loading}
-            style={{ 
-              width: '100%', 
-              marginTop: '10px',
-              padding: '12px',
-              fontSize: '14px',
-              fontWeight: '600',
-              justifyContent: 'center',
-              opacity: loading ? 0.7 : 1,
-              cursor: loading ? 'not-allowed' : 'pointer'
-            }}
-          >
-            {loading ? 'Entrando...' : 'Entrar no Sistema'}
+          <button type="submit" className="k-btn primary block lg" disabled={loading}>
+            {loading ? 'Entrando...' : 'Entrar no sistema'}
           </button>
         </form>
+
+        <p className="t-body-sm t-muted" style={{ marginTop: 18, marginBottom: 0 }}>
+          Acesso restrito à equipe operacional da unidade.
+        </p>
       </div>
     </div>
   );

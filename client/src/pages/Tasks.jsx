@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import TaskModal from '../components/TaskModal.jsx';
+import api from '../services/api';
 
 // Helper para extrair as iniciais de um nome
 const initials = (name = '') => {
@@ -19,14 +20,11 @@ export default function Tasks() {
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
 
-  // Busca os dados do quadro principal
+  // Busca os dados do quadro principal (sempre via api — JWT no header)
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/board', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setColumns(data.columns || []);
-      }
+      const { data } = await api.get('/board');
+      setColumns(data?.columns || []);
     } catch (err) {
       console.error('❌ Erro ao carregar tarefas:', err);
     } finally {
@@ -37,11 +35,8 @@ export default function Tasks() {
   // Busca lista de usuários
   const fetchUsers = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/users', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setUsers(Array.isArray(data) ? data : []);
-      }
+      const { data } = await api.get('/auth/users');
+      setUsers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('❌ Erro ao carregar usuários:', err);
     }
@@ -76,40 +71,24 @@ export default function Tasks() {
   // Atualizar tarefa
   async function updateTask(id, payload) {
     try {
-      const res = await fetch(`/api/board/tasks/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload)
-      });
-
-      if (res.ok) {
-        setModalState(null);
-        load();
-      } else {
-        alert('Erro ao atualizar tarefa.');
-      }
+      await api.put(`/board/tasks/${id}`, payload);
+      setModalState(null);
+      load();
     } catch (err) {
       console.error('❌ Erro ao atualizar tarefa:', err);
+      alert(err.response?.data?.error || 'Erro ao atualizar tarefa.');
     }
   }
 
   // Deletar tarefa
   async function deleteTask(id) {
     try {
-      const res = await fetch(`/api/board/tasks/${id}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        setModalState(null);
-        load();
-      } else {
-        alert('Erro ao excluir tarefa.');
-      }
+      await api.delete(`/board/tasks/${id}`);
+      setModalState(null);
+      load();
     } catch (err) {
       console.error('❌ Erro ao excluir tarefa:', err);
+      alert(err.response?.data?.error || 'Erro ao excluir tarefa.');
     }
   }
 
@@ -140,7 +119,7 @@ export default function Tasks() {
             <tr
               style={{
                 borderBottom: '1px solid var(--glass-border)',
-                background: 'rgba(255, 255, 255, 0.02)',
+                background: 'var(--k-panel-low)',
                 color: 'var(--ink-soft)',
                 fontSize: '11px',
                 textTransform: 'uppercase',
@@ -173,11 +152,11 @@ export default function Tasks() {
                   key={task.id}
                   onClick={() => setModalState({ task, columnId: task.column_id })}
                   style={{
-                    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                    borderBottom: '1px solid var(--k-panel-low)',
                     cursor: 'pointer',
                     transition: 'background 0.2s ease'
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)')}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--k-panel-low)')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
                   {/* Título da Tarefa */}
@@ -193,7 +172,7 @@ export default function Tasks() {
                         borderRadius: '8px',
                         fontSize: '11px',
                         fontWeight: 600,
-                        background: 'rgba(255, 255, 255, 0.06)',
+                        background: 'var(--k-panel)',
                         color: 'var(--ink)',
                         border: '1px solid var(--glass-border)'
                       }}

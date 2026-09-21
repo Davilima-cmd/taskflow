@@ -257,8 +257,8 @@ export default function Board() {
         gap: '16px' 
       }}>
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--k-panel-low)',
+          border: '1px solid var(--k-line)',
           borderRadius: '12px',
           padding: '16px',
           backdropFilter: 'blur(10px)'
@@ -266,15 +266,15 @@ export default function Board() {
           <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Faturamento Hoje
           </span>
-          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#10b981' }}>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: 'var(--k-success)' }}>
             R$ {formatMoney(kpis.todaySales)}
           </h3>
           <span style={{ fontSize: '11px', opacity: 0.5 }}>{kpis.todayCount || 0} pedidos hoje</span>
         </div>
 
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--k-panel-low)',
+          border: '1px solid var(--k-line)',
           borderRadius: '12px',
           padding: '16px',
           backdropFilter: 'blur(10px)'
@@ -282,15 +282,15 @@ export default function Board() {
           <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Faturamento Mês
           </span>
-          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: '#3b82f6' }}>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: 'var(--k-accent-soft-ink)' }}>
             R$ {formatMoney(kpis.monthSales)}
           </h3>
           <span style={{ fontSize: '11px', opacity: 0.5 }}>Acumulado do mês corrente</span>
         </div>
 
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--k-panel-low)',
+          border: '1px solid var(--k-line)',
           borderRadius: '12px',
           padding: '16px',
           backdropFilter: 'blur(10px)'
@@ -305,8 +305,8 @@ export default function Board() {
         </div>
 
         <div style={{
-          background: kpis.lowStockCount > 0 ? 'rgba(239, 68, 68, 0.1)' : 'rgba(255, 255, 255, 0.03)',
-          border: kpis.lowStockCount > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(255, 255, 255, 0.08)',
+          background: kpis.lowStockCount > 0 ? 'var(--k-danger-soft)' : 'var(--k-panel-low)',
+          border: kpis.lowStockCount > 0 ? '1px solid var(--k-danger-soft)' : '1px solid var(--k-line)',
           borderRadius: '12px',
           padding: '16px',
           backdropFilter: 'blur(10px)'
@@ -314,7 +314,7 @@ export default function Board() {
           <span style={{ fontSize: '12px', opacity: 0.7, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Estoque Crítico
           </span>
-          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: kpis.lowStockCount > 0 ? '#ef4444' : '#10b981' }}>
+          <h3 style={{ fontSize: '22px', fontWeight: 'bold', margin: '8px 0 0 0', color: kpis.lowStockCount > 0 ? 'var(--k-danger-soft-ink)' : 'var(--k-success)' }}>
             {kpis.lowStockCount || 0} Itens
           </h3>
           <span style={{ fontSize: '11px', opacity: 0.5 }}>Abaixo do estoque mínimo</span>
@@ -331,8 +331,8 @@ export default function Board() {
             onDrop={(e) => handleDrop(e, col.id)}
             style={{
               flex: '0 0 300px',
-              background: 'rgba(255, 255, 255, 0.02)',
-              border: '1px solid rgba(255, 255, 255, 0.06)',
+              background: 'var(--k-panel-low)',
+              border: '1px solid var(--k-panel)',
               borderRadius: '12px',
               padding: '16px',
               display: 'flex',
@@ -349,7 +349,7 @@ export default function Board() {
             }}>
               <span>{col.name}</span>
               <span className="column-count" style={{
-                background: 'rgba(255, 255, 255, 0.1)',
+                background: 'var(--k-panel-high)',
                 padding: '2px 8px',
                 borderRadius: '12px',
                 fontSize: '12px'
@@ -372,8 +372,8 @@ export default function Board() {
                     className="task-card"
                     style={{ 
                       cursor: 'grab',
-                      background: 'rgba(255, 255, 255, 0.04)',
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                      background: 'var(--k-panel-low)',
+                      border: '1px solid var(--k-line)',
                       borderRadius: '8px',
                       padding: '12px',
                       transition: 'transform 0.2s, background 0.2s'
@@ -394,7 +394,7 @@ export default function Board() {
                         gap: '6px' 
                       }}>
                         <span style={{ 
-                          background: completedSubtasks === totalSubtasks ? '#10b981' : 'rgba(255,255,255,0.1)', 
+                          background: completedSubtasks === totalSubtasks ? 'var(--k-success)' : 'var(--k-panel-high)', 
                           color: completedSubtasks === totalSubtasks ? '#fff' : 'inherit',
                           padding: '2px 6px',
                           borderRadius: '4px',
@@ -413,12 +413,12 @@ export default function Board() {
                         fontSize: '10px',
                         textTransform: 'uppercase',
                         fontWeight: 'bold',
-                        background: task.priority === 'high' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                        color: task.priority === 'high' ? '#ef4444' : '#3b82f6'
+                        background: task.priority === 'high' ? 'var(--k-danger-soft)' : 'var(--k-accent-soft)',
+                        color: task.priority === 'high' ? 'var(--k-danger-soft-ink)' : 'var(--k-accent-soft-ink)'
                       }}>
                         {task.priority || 'normal'}
                       </span>
-                      <span className="due-date" style={{ fontWeight: '600', color: '#10b981' }}>
+                      <span className="due-date" style={{ fontWeight: '600', color: 'var(--k-success)' }}>
                         💰 R$ {formatMoney(task.valor_total)}
                       </span>
                     </div>
@@ -434,7 +434,7 @@ export default function Board() {
               style={{
                 marginTop: '12px',
                 background: 'transparent',
-                border: '1px dashed rgba(255, 255, 255, 0.2)',
+                border: '1px dashed var(--k-line-strong)',
                 color: 'inherit',
                 borderRadius: '8px',
                 padding: '8px',

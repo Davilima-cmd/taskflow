@@ -1,112 +1,180 @@
-# TaskFlow
+# Red'elicias ERP (TaskFlow)
 
-Sistema próprio de produtividade com **Quadro Kanban, Lista de Tarefas, Docs e Chat em tempo real**, com login multiusuário. Roda 100% em sua máquina (ou onde você hospedar), sem custo de licença.
+ERP administrativo multi-tenant de operação: autenticação e RBAC, catálogo, pedidos
+(kanban), PDV, financeiro, vendedores, usuários, estoque, compras, faturamento,
+dashboard com KPIs e chat interno em tempo real.
 
-Stack: Node.js + Express + SQLite (backend) e React + Vite (frontend).
-
----
-
-## 1. Pré-requisitos
-
-Você só precisa de uma coisa instalada: **Node.js** (versão 18 ou superior).
-
-- Baixe em: https://nodejs.org (instale a versão "LTS")
-- Para conferir se já está instalado, abra o terminal e digite:
-  ```
-  node -v
-  npm -v
-  ```
-  Se aparecer um número de versão, está tudo certo.
+> **Escopo:** ERP **administrativo**, sem regras fiscais. Não é um sistema fiscal e
+> nenhuma regra fiscal deve ser inventada aqui.
 
 ---
 
-## 2. Baixando os arquivos
+## 1. Stack real
 
-Extraia a pasta `taskflow` (que contém `server` e `client`) em um local do seu computador, por exemplo `Documentos/taskflow`.
+| Camada   | Tecnologia                                               |
+| -------- | -------------------------------------------------------- |
+| Backend  | Node.js + Express (CommonJS)                             |
+| Banco    | Azure SQL / SQL Server (T-SQL) via `mssql`               |
+| Realtime | Socket.IO (chat e kanban), com token JWT obrigatório     |
+| Frontend | React 18 + Vite 5, React Router, Axios, Socket.IO client |
+| Planilhas| ExcelJS (no client)                                      |
+| Testes   | `node:test` (fundação dos módulos)                       |
+
+O frontend **não usa Tailwind**. Todas as telas usam o design system próprio em
+`client/src/index.css` (ver seção 5).
 
 ---
 
-## 3. Rodando o Backend (servidor)
+## 2. Estrutura
 
-Abra um terminal **dentro da pasta `server`**:
+```
+taskflow/
+├── client/                     # React + Vite
+│   ├── index.html
+│   └── src/
+│       ├── App.jsx             # rotas
+│       ├── index.css           # design system "Kinetic Enterprise"
+│       ├── components/         # Layout, Sidebar, Header, modais
+│       ├── context/            # AuthContext, ThemeContext
+│       ├── pages/              # telas do ERP
+│       └── services/api.js     # instância Axios (JWT + tratamento de 401)
+├── server/                     # Express + Azure SQL
+│   ├── index.js                # bootstrap, rotas e Socket.IO
+│   ├── db.js                   # adaptador T-SQL
+│   ├── middleware/             # requireAuth, logger
+│   ├── routes/auth.js
+│   └── modules/<modulo>/       # routes → controller → service → repository → validator
+├── tests/                      # testes de fundação (node:test)
+├── backups/                    # backups locais de refatoração (não versionado)
+└── frontend_html_reference/    # referência visual aprovada (HTMLs)
+```
+
+Arquitetura de módulo obrigatória: **routes → controller → service → repository → validator**.
+Rotas fixas devem ser declaradas **antes** das rotas dinâmicas `/:id`.
+
+---
+
+## 3. Como rodar
+
+### Backend (porta padrão 3001)
 
 ```bash
-cd taskflow/server
+cd server
+npm install
+npm run dev        # ou: npm start
+```
+
+### Frontend (porta padrão 5173)
+
+```bash
+cd client
 npm install
 npm run dev
 ```
 
-Se der tudo certo, vai aparecer:
-```
-TaskFlow server rodando em http://localhost:4000
-```
+Acesse `http://localhost:5173`. O `vite.config.js` faz proxy de `/api` e
+`/socket.io` para `http://localhost:3001`.
 
-⚠️ Deixe esse terminal aberto — é o "motor" do sistema rodando. O banco de dados (`taskflow.db`) é criado automaticamente nessa pasta na primeira execução.
+### Variáveis de ambiente
+
+O backend lê `server/.env` (nunca versionado).
+
+| Variável        | Uso                                                        |
+| --------------- | ---------------------------------------------------------- |
+| `DB_HOST`       | host do Azure SQL / SQL Server                             |
+| `DB_PORT`       | porta (1433 por padrão)                                    |
+| `DB_USER`       | usuário do banco                                           |
+| `DB_PASSWORD`   | senha do banco                                             |
+| `DB_NAME`       | nome do banco                                              |
+| `DB_ENCRYPT`    | criptografia da conexão                                    |
+| `DB_TRUST_CERT` | confiança no certificado do servidor                       |
+| `JWT_SECRET`    | **obrigatório**, sem valor padrão (o boot falha se ausente) |
+| `PORT`          | porta da API (padrão 3001)                                 |
+| `CORS_ORIGINS`  | origens permitidas, separadas por vírgula                  |
+
+No frontend, `VITE_API_URL` é opcional (o padrão é o proxy `/api`).
 
 ---
 
-## 4. Rodando o Frontend (interface)
-
-Abra **outro terminal** (novo, sem fechar o primeiro), dentro da pasta `client`:
+## 4. Testes e build
 
 ```bash
-cd taskflow/client
-npm install
-npm run dev
+# testes de fundação dos módulos (na raiz)
+npm test
+
+# build de produção do frontend
+cd client && npm run build
 ```
 
-Vai aparecer algo como:
-```
-Local:   http://localhost:5173/
-```
+Estado validado desta base: **23 testes passando / 0 falhas** e build do frontend
+concluído com sucesso. O aviso de chunk grande do `exceljs` é esperado e não falha
+o build.
 
 ---
 
-## 5. Acessando o sistema
+## 5. Design system — "Kinetic Enterprise"
 
-Abra o navegador em:
+A interface segue a referência aprovada em `frontend_html_reference/HTML DO FRONT`:
 
-👉 **http://localhost:5173**
+- **Tipografia:** Plus Jakarta Sans.
+- **Ícones:** Material Symbols Outlined (classe utilitária `.ms`).
+- **Primária:** âmbar `#F57C00` (hover `#E65100`); KPI âncora em obsidiana.
+- **Sucesso:** esmeralda `#1B6D24`; **erro:** `#BA1A1A`.
+- **Formas:** cartões `12px`, controles/pills totalmente arredondados.
+- **Tema claro é o padrão**; a variante escura do `Image 15.markdown` é ativada
+  pelo botão de tema no header e aplicada via `[data-theme="dark"]`.
 
-Crie sua conta (nome, e-mail e senha) na própria tela — não existe usuário pré-cadastrado. Depois disso você já cai direto no Quadro Kanban.
-
-Para convidar outras pessoas do seu negócio: elas acessam o mesmo endereço (se estiverem na mesma rede/computador) e criam a própria conta — todo mundo compartilha o mesmo quadro, docs e chat.
-
----
-
-## 6. O que já funciona nesta primeira versão
-
-- **Login/cadastro** com sessão salva (não precisa logar toda hora)
-- **Quadro Kanban**: criar colunas, criar tarefas, arrastar e soltar entre colunas, definir prioridade/prazo/responsável, editar e excluir
-- **Lista de Tarefas**: visão em lista de tudo que está no quadro
-- **Docs**: criar documentos de texto, edição com salvamento automático
-- **Chat**: mensagens em tempo real (usa WebSocket via Socket.io), com histórico salvo
+Todos os tokens são variáveis CSS (`--k-*`) definidas em `client/src/index.css`,
+com aliases de compatibilidade (`--ink`, `--line`, `--card`, `--accent`) para as
+telas legadas.
 
 ---
 
-## 7. Colocando "online de verdade" (acessível de qualquer lugar)
+## 6. Módulos e rotas da API
 
-Do jeito que está agora, o sistema roda só no seu computador (`localhost`). Pra ter um link acessível de qualquer lugar (ex: `taskflow.seudominio.com`), o caminho mais simples e **gratuito** é:
-
-1. **Backend:** subir a pasta `server` em um serviço como [Railway](https://railway.app) ou [Render](https://render.com) (ambos têm plano gratuito). Eles rodam `npm install` e `npm start` automaticamente.
-2. **Frontend:** subir a pasta `client` na [Vercel](https://vercel.com) ou [Netlify](https://netlify.com) (gratuito).
-3. Ajustar duas coisas no código antes do deploy:
-   - Em `server/index.js`: trocar `http://localhost:5173` pela URL real do frontend publicado.
-   - Em `client/vite.config.js`: o proxy só funciona em desenvolvimento local — em produção, as chamadas `fetch('/api/...')` e o `io('/')` do chat precisam apontar para a URL real do backend publicado (posso te ajudar a ajustar isso quando você tiver escolhido onde vai hospedar).
-
-Se quiser, no próximo passo eu já deixo o código pronto para deploy (variáveis de ambiente, URLs configuráveis) — é só avisar quando você escolher os serviços de hospedagem.
+| Prefixo                                | Módulo                                     |
+| -------------------------------------- | ------------------------------------------ |
+| `/api/auth`                            | login, registro, sessão (`me`)             |
+| `/api/dashboard`                       | KPIs, vendas recentes                      |
+| `/api/pedidos`                         | pedidos / kanban                           |
+| `/api/catalogo`                        | catálogo, categorias, upload               |
+| `/api/pdv`                             | ponto de venda                             |
+| `/api/financeiro`                      | contas a receber/pagar, resumo             |
+| `/api/vendedores`                      | vendedores                                 |
+| `/api/usuarios`                        | usuários e permissões                      |
+| `/api/estoque`                         | estoque                                    |
+| `/api/compras`                         | compras                                    |
+| `/api/faturamento`                     | faturamento                                |
+| `/api/chat`                            | histórico do chat (tempo real via Socket.IO) |
+| `/api/integracao`                      | integrações externas                       |
+| `/api/autoatendimento` + `/api/public` | autoatendimento / self-order               |
 
 ---
 
-## 8. Próximos passos possíveis (evoluções futuras)
+## 7. Regras que não podem ser quebradas
 
-Esse é um MVP funcional, não uma cópia completa do ClickUp. Se quiser, dá pra evoluir com:
-- Múltiplos quadros/projetos (hoje existe só 1 quadro)
-- Comentários dentro das tarefas
-- Anexar arquivos
-- Notificações
-- Permissões (quem é admin, quem é membro)
-- Calendário e visão por datas
-- Automações simples
+1. Nunca expor o conteúdo de `server/.env` ou qualquer segredo.
+2. Cadastro de usuário **não** aceita `role`, `is_admin` ou permissões vindas do corpo.
+3. Toda query multi-tenant filtra por `company_id` **e** `deleted_at IS NULL`.
+4. WebSocket só aceita conexão com token válido.
+5. Upload exige `fileFilter` e limite de tamanho.
+6. Login e rotas públicas sensíveis têm rate limiting.
+7. Sem fallback hardcoded para `JWT_SECRET`.
+8. Não usar Tailwind sem instalá-lo/configurá-lo por completo.
 
-É só pedir qual dessas você quer que eu implemente primeiro.
+---
+
+## 8. Pendências conhecidas
+
+- Autoatendimento / self-order: o backend existe (`/api/public/self-order`).
+  `AutoAtendimento.jsx` é a landing page e `SelfOrder.jsx` é a tela de autoatendimento
+  funcional (catálogo, carrinho, checkout e envio de comprovante), integrada ao contrato
+  real da API pública. Ainda em expansão: aprovação/rejeição pelo operador e histórico
+  de pedidos do cliente.
+- Chat/WebSocket: histórico por empresa e regras de exclusão de mensagens seguem
+  em revisão.
+- `server/database/**` contém scripts PostgreSQL legados, **desconectados** do boot
+  e incompatíveis com o Azure SQL — não devem ser executados nem usados como schema.
+- `client/src/pages/Finance.jsx` e `Products.jsx` são arquivos órfãos (não roteados);
+  as telas ativas são `Financeiro.jsx` e `Catalogo.jsx`.
+- `client/src/components/UserHeader.css` não é importado por nenhuma tela.

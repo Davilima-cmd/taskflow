@@ -97,7 +97,7 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
           borderRadius: '16px',
           boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
           background: 'var(--surface, #16161a)',
-          border: '1px solid var(--glass-border, rgba(255,255,255,0.1))',
+          border: '1px solid var(--glass-border, var(--k-panel-high))',
           position: 'relative'
         }}
         onClick={(e) => e.stopPropagation()}

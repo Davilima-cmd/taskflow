@@ -8,18 +8,20 @@ import { ThemeProvider } from './context/ThemeContext.jsx';
 // Layout do Design System
 import Layout from './components/Layout.jsx';
 
-// Páginas
+// Páginas — ERP modular (Fase 1: Docs/Insumos/Estoque removidos)
 import Login from './pages/Login.jsx';
+import Dashboard from './pages/Dashboard.jsx';
 import Board from './pages/Board.jsx';
 import Tasks from './pages/Tasks.jsx';
-import Docs from './pages/Docs.jsx';
 import Chat from './pages/Chat.jsx';
-import Products from './pages/Products.jsx';
-import Stock from './pages/Stock.jsx';
-import Ingredients from './pages/Ingredients.jsx';
+import Catalogo from './pages/Catalogo.jsx';
+import Financeiro from './pages/Financeiro.jsx';
+import Vendedores from './pages/Vendedores.jsx';
+import Pdv from './pages/Pdv.jsx';
+import AutoAtendimento from './pages/AutoAtendimento.jsx';
 import Settings from './pages/Settings.jsx';
-import Finance from './pages/Finance.jsx';
 import UserControl from './pages/UserControl.jsx';
+import SelfOrder from './pages/SelfOrder.jsx';
 
 // Componente para proteger rotas autenticadas
 function ProtectedRoute({ children }) {
@@ -27,11 +29,9 @@ function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-950 text-slate-200 font-sans">
-        <div className="flex items-center gap-3">
-          <div className="w-5 h-5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin"></div>
-          <span className="text-sm font-medium">Carregando Red'elicias...</span>
-        </div>
+      <div className="k-loading">
+        <div className="k-spinner" />
+        <span>Carregando Red&apos;elicias...</span>
       </div>
     );
   }
@@ -59,22 +59,32 @@ function Shell() {
         element={user ? <Navigate to="/" replace /> : <Login />} 
       />
 
+      {/* Rota Pública — autoatendimento do cliente (sem login) */}
+      <Route path="/pedir" element={<SelfOrder />} />
+
       {/* Rotas Protegidas dentro do Layout Shell */}
       <Route
         path="/*"
         element={
           <ProtectedRoute>
             <Routes>
-              <Route path="/" element={<Board />} />
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/pedidos" element={<Board />} />
               <Route path="/tasks" element={<Tasks />} />
-              <Route path="/docs" element={<Docs />} />
               <Route path="/chat" element={<Chat />} />
-              <Route path="/products" element={<Products />} />
-              <Route path="/stock" element={<Stock />} />
-              <Route path="/ingredients" element={<Ingredients />} />
+              <Route path="/catalogo" element={<Catalogo />} />
+              <Route path="/products" element={<Navigate to="/catalogo" replace />} />
+              <Route path="/vendedores" element={<Vendedores />} />
+              <Route path="/pdv" element={<Pdv />} />
+              <Route path="/autoatendimento" element={<AutoAtendimento />} />
               <Route path="/users" element={<UserControl />} />
-              <Route path="/finance" element={<Finance />} />
+              <Route path="/financeiro" element={<Financeiro />} />
+              <Route path="/finance" element={<Navigate to="/financeiro" replace />} />
               <Route path="/settings" element={<Settings />} />
+              {/* Rotas legadas removidas (Fase 1) */}
+              <Route path="/docs" element={<Navigate to="/" replace />} />
+              <Route path="/stock" element={<Navigate to="/catalogo" replace />} />
+              <Route path="/ingredients" element={<Navigate to="/catalogo" replace />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </ProtectedRoute>

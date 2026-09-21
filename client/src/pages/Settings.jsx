@@ -1,449 +1,572 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import api from "../services/api";
+
+/**
+ * Configurações & Integrações — layout fiel a frontend_html_reference · Image 13
+ * (Hub de Integrações: KPIs, painéis de preferências e conexões).
+ *
+ * Correções aplicadas em relação à versão anterior:
+ *  · todas as chamadas usam o serviço `api` (axios com token JWT), em vez de
+ *    fetch('/api/...') sem cabeçalho Authorization (retornava 401);
+ *  · classes Tailwind fantasma substituídas pelo design system Kinetic.
+ */
+
+const SETTINGS_KEY = "taskflow_settings";
 
 const DEFAULT_SETTINGS = {
   storeName: "RED'ELICIAS",
-  autoRefreshInterval: '30',
+  autoRefreshInterval: "30",
   enableSoundNotifications: true,
   enableOrderAlerts: true,
-  defaultKanbanColumn: 'Pendente'
+  defaultKanbanColumn: "Pendente",
 };
 
+const productPrice = (product) => Number(product?.price ?? product?.valor ?? 0);
+
 export default function Settings() {
-  // Carrega as configurações do localStorage na inicialização
+  // --- Preferências locais (persistidas em localStorage) ---
   const [settings, setSettings] = useState(() => {
     try {
-      const saved = localStorage.getItem('taskflow_settings');
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
     } catch {
       return DEFAULT_SETTINGS;
     }
   });
-
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  // Estados do Catálogo de Produtos
+  // --- Catálogo (dados reais) ---
   const [products, setProducts] = useState([]);
-  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [lastSyncOk, setLastSyncOk] = useState(null);
+  const [lastSyncAt, setLastSyncAt] = useState(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Estados do formulário de produto
-  const [prodName, setProdName] = useState('');
-  const [prodDescription, setProdDescription] = useState('');
-  const [prodPrice, setProdPrice] = useState('');
-  const [prodCascas, setProdCascas] = useState('1');
+  // --- Formulário de produto ---
+  const [prodName, setProdName] = useState("");
+  const [prodDescription, setProdDescription] = useState("");
+  const [prodPrice, setProdPrice] = useState("");
+  const [prodCascas, setProdCascas] = useState("1");
   const [prodImage, setProdImage] = useState(null);
-  const [isSubmittingProd, setIsSubmittingProd] = useState(false);
 
-  // Carrega a lista de produtos do backend
-  const loadProducts = useCallback(async () => {
+  const loadCatalog = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
-      const res = await fetch('/api/board/products', { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setProducts(Array.isArray(data) ? data : []);
-      }
+      const [productsRes, categoriesRes] = await Promise.all([
+        api.get("/catalogo"),
+        api.get("/catalogo/categories").catch(() => ({ data: [] })),
+      ]);
+      setProducts(Array.isArray(productsRes.data) ? productsRes.data : []);
+      setCategories(Array.isArray(categoriesRes.data) ? categoriesRes.data : []);
+      setLastSyncOk(true);
     } catch (err) {
-      console.error('❌ Erro ao carregar produtos:', err);
+      setError(err.response?.data?.error || "Não foi possível sincronizar o catálogo.");
+      setLastSyncOk(false);
+    } finally {
+      setLastSyncAt(new Date());
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    loadCatalog();
+  }, [loadCatalog]);
 
-  // Salva configurações gerais no localStorage
-  const handleSubmitSettings = (e) => {
-    e.preventDefault();
+  const saveSettings = (event) => {
+    event.preventDefault();
     try {
-      localStorage.setItem('taskflow_settings', JSON.stringify(settings));
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
-    } catch (err) {
-      console.error('Erro ao salvar no localStorage:', err);
+      window.setTimeout(() => setSavedSuccess(false), 3000);
+    } catch {
+      setError("Não foi possível salvar as preferências neste navegador.");
     }
   };
 
-  // Abre modal para criar novo produto
-  const handleOpenCreateModal = () => {
+  const openCreateModal = () => {
     setEditingProduct(null);
-    setProdName('');
-    setProdDescription('');
-    setProdPrice('');
-    setProdCascas('1');
+    setProdName("");
+    setProdDescription("");
+    setProdPrice("");
+    setProdCascas("1");
     setProdImage(null);
-    setIsProductModalOpen(true);
+    setModalOpen(true);
   };
 
-  // Abre modal para editar produto existente
-  const handleOpenEditModal = (prod) => {
-    setEditingProduct(prod);
-    setProdName(prod.name || '');
-    setProdDescription(prod.description || '');
-    setProdPrice(prod.price || '');
-    setProdCascas(prod.cascas ? String(prod.cascas) : '1');
+  const openEditModal = (product) => {
+    setEditingProduct(product);
+    setProdName(product?.name || "");
+    setProdDescription(product?.description || "");
+    setProdPrice(String(productPrice(product)));
+    setProdCascas(product?.cascas ? String(product.cascas) : "1");
     setProdImage(null);
-    setIsProductModalOpen(true);
+    setModalOpen(true);
   };
 
-  // Salvar Produto (Criar ou Atualizar)
-  const handleSaveProduct = async (e) => {
-    e.preventDefault();
-    if (isSubmittingProd) return;
+  const handleSaveProduct = async (event) => {
+    event.preventDefault();
+    if (isSubmitting) return;
 
-    setIsSubmittingProd(true);
+    setIsSubmitting(true);
+    setError("");
 
     const formData = new FormData();
-    formData.append('name', prodName.trim());
-    formData.append('description', prodDescription.trim());
-    formData.append('price', prodPrice);
-    formData.append('cascas', prodCascas);
-    if (prodImage) {
-      formData.append('image', prodImage);
-    }
-
-    const url = editingProduct 
-      ? `/api/board/products/${editingProduct.id}` 
-      : '/api/board/products';
-    const method = editingProduct ? 'PUT' : 'POST';
+    formData.append("name", prodName.trim());
+    formData.append("description", prodDescription.trim());
+    formData.append("price", prodPrice);
+    formData.append("cascas", prodCascas);
+    if (prodImage) formData.append("image", prodImage);
 
     try {
-      const res = await fetch(url, {
-        method,
-        body: formData,
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        setIsProductModalOpen(false);
-        loadProducts();
+      if (editingProduct) {
+        await api.put(`/catalogo/${editingProduct.id}`, formData);
       } else {
-        const errData = await res.json().catch(() => ({}));
-        alert(errData.message || 'Erro ao salvar produto.');
+        await api.post("/catalogo", formData);
       }
+      setModalOpen(false);
+      await loadCatalog();
     } catch (err) {
-      console.error('❌ Erro ao salvar produto:', err);
-      alert('Erro de conexão ao salvar produto.');
+      setError(err.response?.data?.error || "Erro ao salvar o produto.");
     } finally {
-      setIsSubmittingProd(false);
+      setIsSubmitting(false);
     }
   };
 
-  // Excluir Produto
-  const handleDeleteProduct = async (id, name) => {
-    if (!window.confirm(`Tem certeza que deseja excluir o produto "${name}"?`)) return;
+  const handleDeleteProduct = async (product) => {
+    if (!window.confirm(`Tem certeza que deseja excluir o produto "${product?.name}"?`)) return;
 
     try {
-      const res = await fetch(`/api/board/products/${id}`, {
-        method: 'DELETE',
-        credentials: 'include'
-      });
-
-      if (res.ok) {
-        loadProducts();
-      } else {
-        alert('Erro ao excluir produto.');
-      }
+      await api.delete(`/catalogo/${product.id}`);
+      await loadCatalog();
     } catch (err) {
-      console.error('❌ Erro ao excluir produto:', err);
-      alert('Erro de conexão ao excluir produto.');
+      setError(err.response?.data?.error || "Erro ao excluir o produto.");
     }
   };
+
+  const stats = useMemo(
+    () => ({
+      products: products.length,
+      categories: categories.length,
+      totalValue: products.reduce((acc, product) => acc + productPrice(product), 0),
+    }),
+    [products, categories],
+  );
 
   return (
-    <div className="p-6 bg-slate-950 min-h-screen text-slate-100 font-sans">
-      
-      {/* Cabeçalho */}
-      <div className="border-b border-slate-800 pb-4 mb-6">
-        <h1 className="text-xl font-bold text-indigo-400">CONFIGURAÇÕES DO SISTEMA</h1>
-        <p className="text-xs text-slate-500">Gerencie as preferências gerais, comportamento e catálogo de produtos do TaskFlow</p>
+    <div className="k-page">
+      <div className="k-page-head">
+        <div>
+          <div className="crumb">
+            <i />
+            Módulo Central • Integrador
+          </div>
+          <h1>Configurações &amp; Integrações</h1>
+          <p>Preferências operacionais, conexão com o catálogo e superfície de API.</p>
+        </div>
+
+        <div className="k-page-actions">
+          <button type="button" className="k-btn surface" onClick={loadCatalog} disabled={loading}>
+            <span className="ms ms-18">sync</span>
+            Sincronizar catálogo
+          </button>
+          <button type="button" className="k-btn primary" onClick={openCreateModal}>
+            <span className="ms ms-18">add</span>
+            Novo Produto
+          </button>
+        </div>
       </div>
 
-      {/* Alerta de Sucesso */}
       {savedSuccess && (
-        <div className="mb-6 p-3 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm rounded-lg flex items-center gap-2">
-          <span>✓</span> Configurações salvas com sucesso!
+        <div className="k-notice success">
+          <span className="ms ms-18">check_circle</span>
+          Preferências salvas com sucesso.
         </div>
       )}
 
-      <div className="max-w-4xl space-y-8">
-        
-        {/* Formulário de Configurações Gerais */}
-        <form onSubmit={handleSubmitSettings} className="space-y-6">
-          
-          {/* Seção 1: Dados da Loja */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-2">
-              🏬 Identificação da Unidade
-            </h2>
+      {error && (
+        <div className="k-notice danger">
+          <span className="ms ms-18">warning</span>
+          {error}
+        </div>
+      )}
 
-            <div>
-              <label htmlFor="store-name" className="block text-xs font-medium text-slate-400 mb-1">
-                Nome do Estabelecimento / Loja
-              </label>
-              <input 
-                id="store-name"
-                type="text" 
-                className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm focus:outline-none focus:border-indigo-500 text-slate-200"
-                value={settings.storeName}
-                onChange={e => setSettings(prev => ({ ...prev, storeName: e.target.value }))}
-              />
+      <div className="k-grid-kpi">
+        <div className="k-kpi obsidian">
+          <div className="k-kpi-top">
+            <span className="k-kpi-label">
+              <span className="k-kpi-dot pulse" style={{ width: 8, height: 8 }} />
+              Conexão com a API
+            </span>
+            <span className="ms k-kpi-icon">sensors</span>
+          </div>
+          <div>
+            <div className="k-kpi-value" style={{ fontSize: 22, lineHeight: "30px" }}>
+              {lastSyncOk === null ? "Verificando..." : lastSyncOk ? "Operacional" : "Falha na conexão"}
+            </div>
+            <div className="k-kpi-sub">
+              Base configurada: {import.meta.env.VITE_API_URL || "/api (proxy local)"}
             </div>
           </div>
-
-          {/* Seção 2: Comportamento do Kanban */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-2">
-              📋 Preferências do Kanban
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="default-kanban" className="block text-xs font-medium text-slate-400 mb-1">
-                  Coluna inicial de novos pedidos
-                </label>
-                <select 
-                  id="default-kanban"
-                  className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm focus:outline-none focus:border-indigo-500 text-slate-200"
-                  value={settings.defaultKanbanColumn}
-                  onChange={e => setSettings(prev => ({ ...prev, defaultKanbanColumn: e.target.value }))}
-                >
-                  <option value="Pendente">Pendente</option>
-                  <option value="Em Produção">Em Produção</option>
-                  <option value="Aguardando">Aguardando</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="auto-refresh" className="block text-xs font-medium text-slate-400 mb-1">
-                  Atualização automática do Quadro
-                </label>
-                <select 
-                  id="auto-refresh"
-                  className="w-full bg-slate-800 border border-slate-700 rounded p-2.5 text-sm focus:outline-none focus:border-indigo-500 text-slate-200"
-                  value={settings.autoRefreshInterval}
-                  onChange={e => setSettings(prev => ({ ...prev, autoRefreshInterval: e.target.value }))}
-                >
-                  <option value="0">Desativado</option>
-                  <option value="15">A cada 15 segundos</option>
-                  <option value="30">A cada 30 segundos</option>
-                  <option value="60">A cada 1 minuto</option>
-                </select>
-              </div>
-            </div>
+          <div className="k-kpi-foot">
+            <span>
+              {lastSyncAt
+                ? `Última verificação às ${lastSyncAt.toLocaleTimeString("pt-BR", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}`
+                : "Aguardando verificação"}
+            </span>
+            <span className={`k-pill ${lastSyncOk ? "success" : "warn"}`}>
+              {lastSyncOk ? "Online" : lastSyncOk === null ? "..." : "Offline"}
+            </span>
           </div>
+          <span className="k-kpi-watermark" />
+        </div>
 
-          {/* Seção 3: Alertas e Notificações */}
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-2">
-              🔔 Alertas e Notificações
-            </h2>
-
-            <div className="space-y-3">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  className="w-4 h-4 text-indigo-600 bg-slate-800 border-slate-700 rounded focus:ring-indigo-500"
-                  checked={settings.enableSoundNotifications}
-                  onChange={e => setSettings(prev => ({ ...prev, enableSoundNotifications: e.target.checked }))}
-                />
-                <span className="text-sm text-slate-300">Tocar alerta sonoro ao receber novos pedidos</span>
-              </label>
-
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  className="w-4 h-4 text-indigo-600 bg-slate-800 border-slate-700 rounded focus:ring-indigo-500"
-                  checked={settings.enableOrderAlerts}
-                  onChange={e => setSettings(prev => ({ ...prev, enableOrderAlerts: e.target.checked }))}
-                />
-                <span className="text-sm text-slate-300">Exibir avisos visuais de pedidos em atraso</span>
-              </label>
-            </div>
+        <div className="k-kpi amber">
+          <div className="k-kpi-top">
+            <span className="k-kpi-label">
+              <span className="k-kpi-dot" style={{ width: 8, height: 8 }} />
+              Produtos sincronizados
+            </span>
+            <span className="ms k-kpi-icon">inventory_2</span>
           </div>
-
-          <button 
-            type="submit"
-            className="bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm px-6 py-2.5 rounded-lg shadow-md transition cursor-pointer"
-          >
-            Guardar Configurações Gerais
-          </button>
-        </form>
-
-        {/* Catálogo de Produtos */}
-        <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-          <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
-                🛍️ Catálogo de Produtos
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">Cadastre, edite ou remova produtos do menu de opções</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleOpenCreateModal}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs px-4 py-2 rounded-lg transition cursor-pointer"
-            >
-              + Novo Produto
-            </button>
+          <div>
+            <div className="k-kpi-value">{stats.products}</div>
+            <div className="k-kpi-sub">Itens vindos de /api/catalogo</div>
           </div>
+          <div className="k-kpi-foot">
+            <span>Catálogo da unidade</span>
+            <span className="k-pill obsidian">{stats.categories} categorias</span>
+          </div>
+          <span className="k-kpi-watermark" />
+        </div>
 
-          {/* Tabela / Lista de Produtos */}
-          <div className="space-y-3">
-            {products.map(p => (
-              <div 
-                key={p.id} 
-                className="flex items-center justify-between p-3 bg-slate-800/60 border border-slate-700/50 rounded-lg"
-              >
-                <div className="flex items-center gap-3">
-                  {p.image_url ? (
-                    <img 
-                      src={p.image_url} 
-                      alt={p.name} 
-                      className="w-12 h-12 object-cover rounded-md border border-slate-700" 
-                    />
-                  ) : (
-                    <div className="w-12 h-12 bg-slate-700 rounded-md flex items-center justify-center text-slate-400 text-xs">
-                      Sem Foto
-                    </div>
-                  )}
-                  <div>
-                    <h3 className="text-sm font-semibold text-slate-200">{p.name}</h3>
-                    <p className="text-xs text-slate-400">
-                      R$ {Number(p.price || 0).toFixed(2)} • {p.cascas || 1} {Number(p.cascas) === 1 ? 'Casca' : 'Cascas'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditModal(p)}
-                    className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium rounded transition cursor-pointer"
-                  >
-                    ✏️ Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteProduct(p.id, p.name)}
-                    className="px-3 py-1.5 bg-red-950/60 hover:bg-red-900 border border-red-800/50 text-red-300 text-xs font-medium rounded transition cursor-pointer"
-                  >
-                    🗑️ Excluir
-                  </button>
-                </div>
-              </div>
-            ))}
-
-            {products.length === 0 && (
-              <p className="text-xs text-slate-500 text-center py-4">Nenhum produto cadastrado no momento.</p>
-            )}
+        <div className="k-kpi">
+          <div className="k-kpi-top">
+            <span className="k-kpi-label">
+              <span className="k-kpi-dot" style={{ width: 8, height: 8 }} />
+              Autoatualização
+            </span>
+            <span className="ms k-kpi-icon">autorenew</span>
+          </div>
+          <div>
+            <div className="k-kpi-value">
+              {settings.autoRefreshInterval}
+              <small>s</small>
+            </div>
+            <div className="k-kpi-sub">Intervalo configurado para recarga das telas</div>
+          </div>
+          <div className="k-kpi-foot">
+            <span>Preferência local</span>
+            <span className="k-pill">Navegador</span>
           </div>
         </div>
 
+        <div className="k-kpi">
+          <div className="k-kpi-top">
+            <span className="k-kpi-label">
+              <span className="k-kpi-dot" style={{ width: 8, height: 8 }} />
+              Alertas de pedido
+            </span>
+            <span className="ms k-kpi-icon">notifications_active</span>
+          </div>
+          <div>
+            <div className="k-kpi-value" style={{ fontSize: 26, lineHeight: "34px" }}>
+              {settings.enableOrderAlerts ? "Ativos" : "Inativos"}
+            </div>
+            <div className="k-kpi-sub">
+              Som {settings.enableSoundNotifications ? "habilitado" : "desabilitado"} para novos pedidos
+            </div>
+          </div>
+          <div className="k-kpi-foot">
+            <span>Coluna padrão: {settings.defaultKanbanColumn}</span>
+            <span className={`k-pill ${settings.enableOrderAlerts ? "success" : ""}`}>
+              {settings.enableOrderAlerts ? "Ligado" : "Desligado"}
+            </span>
+          </div>
+        </div>
       </div>
+      {/* Preferências operacionais */}
+      <div className="k-grid-2">
+        <form className="k-panel" onSubmit={saveSettings}>
+          <div className="k-panel-head">
+            <h2>Identificação da unidade</h2>
+            <span className="ms k-kpi-icon">storefront</span>
+          </div>
 
-      {/* Modal de Criar / Editar Produto */}
-      {isProductModalOpen && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6 w-full max-w-md space-y-4 shadow-xl">
-            
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-slate-200">
-                {editingProduct ? '✏️ Editar Produto' : '🛍️ Novo Produto'}
-              </h3>
-              <button 
+          <div className="k-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="store-name">Nome do estabelecimento</label>
+            <input
+              id="store-name"
+              type="text"
+              value={settings.storeName}
+              onChange={(event) =>
+                setSettings((prev) => ({ ...prev, storeName: event.target.value }))
+              }
+            />
+          </div>
+
+          <div className="k-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="auto-refresh">Intervalo de autoatualização (segundos)</label>
+            <input
+              id="auto-refresh"
+              type="number"
+              min="5"
+              max="600"
+              value={settings.autoRefreshInterval}
+              onChange={(event) =>
+                setSettings((prev) => ({ ...prev, autoRefreshInterval: event.target.value }))
+              }
+            />
+          </div>
+
+          <div className="k-field" style={{ marginBottom: 0 }}>
+            <label htmlFor="default-column">Coluna padrão do kanban</label>
+            <input
+              id="default-column"
+              type="text"
+              value={settings.defaultKanbanColumn}
+              onChange={(event) =>
+                setSettings((prev) => ({ ...prev, defaultKanbanColumn: event.target.value }))
+              }
+            />
+          </div>
+
+          <div className="k-row" style={{ justifyContent: "flex-end", marginTop: 6 }}>
+            <button type="submit" className="k-btn primary">
+              <span className="ms ms-18">save</span>
+              Salvar preferências
+            </button>
+          </div>
+        </form>
+
+        <div className="k-panel">
+          <div className="k-panel-head">
+            <h2>Notificações da operação</h2>
+            <span className="ms k-kpi-icon">notifications</span>
+          </div>
+
+          <label className="k-switch" htmlFor="sound-notifications">
+            <span>
+              <strong>Alerta sonoro</strong>
+              <small>Toca um som quando um novo pedido entra no quadro.</small>
+            </span>
+            <input
+              id="sound-notifications"
+              type="checkbox"
+              checked={settings.enableSoundNotifications}
+              onChange={(event) =>
+                setSettings((prev) => ({
+                  ...prev,
+                  enableSoundNotifications: event.target.checked,
+                }))
+              }
+            />
+          </label>
+
+          <label className="k-switch" htmlFor="order-alerts">
+            <span>
+              <strong>Alertas de pedido</strong>
+              <small>Exibe avisos visuais para pedidos pendentes há muito tempo.</small>
+            </span>
+            <input
+              id="order-alerts"
+              type="checkbox"
+              checked={settings.enableOrderAlerts}
+              onChange={(event) =>
+                setSettings((prev) => ({ ...prev, enableOrderAlerts: event.target.checked }))
+              }
+            />
+          </label>
+
+          <div className="k-host-info">
+            <span className="k-dot" />
+            <span className="t-body-sm t-muted">
+              Preferências salvas apenas neste navegador (localStorage). Não alteram dados do servidor.
+            </span>
+          </div>
+        </div>
+      </div>
+      {/* Catálogo sincronizado */}
+      <div className="k-panel" style={{ padding: 0, overflow: "hidden" }}>
+        <div className="k-panel-head" style={{ padding: "18px 20px 0" }}>
+          <h2>Catálogo sincronizado</h2>
+          <span className="k-pill">{loading ? "Sincronizando..." : `${stats.products} produtos`}</span>
+        </div>
+
+        <div className="k-table-wrap">
+          <table className="k-table">
+            <thead>
+              <tr>
+                <th>Produto</th>
+                <th>Cascas</th>
+                <th style={{ textAlign: "right" }}>Preço</th>
+                <th style={{ textAlign: "right" }}>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.length === 0 ? (
+                <tr>
+                  <td colSpan={4}>
+                    <div className="k-empty">
+                      {loading ? "Carregando catálogo..." : "Nenhum produto cadastrado no momento."}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                products.map((product) => (
+                  <tr key={product.id}>
+                    <td>
+                      <div className="t-label-md t-ink">{product.name || "Produto sem nome"}</div>
+                      <div className="t-body-sm t-muted">
+                        {product.description
+                          ? String(product.description).slice(0, 70)
+                          : `Código #${product.id}`}
+                      </div>
+                    </td>
+                    <td className="t-muted">{product.cascas ? `${product.cascas} casca(s)` : "—"}</td>
+                    <td className="num-cell">
+                      {productPrice(product).toLocaleString("pt-BR", {
+                        style: "currency",
+                        currency: "BRL",
+                      })}
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      <div className="k-row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="k-btn sm surface"
+                          onClick={() => openEditModal(product)}
+                        >
+                          <span className="ms ms-16">edit</span>
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="k-btn sm danger"
+                          onClick={() => handleDeleteProduct(product)}
+                          title="Excluir produto"
+                        >
+                          <span className="ms ms-16">delete</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {modalOpen && (
+        <div className="modal-backdrop" role="presentation" onClick={() => setModalOpen(false)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingProduct ? "Editar produto" : "Novo produto"}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="k-row between" style={{ marginBottom: 16 }}>
+              <h2>{editingProduct ? "Editar produto" : "Novo produto"}</h2>
+              <button
                 type="button"
-                onClick={() => setIsProductModalOpen(false)}
-                className="text-slate-400 hover:text-slate-200 text-lg cursor-pointer"
+                className="k-icon-btn"
+                onClick={() => setModalOpen(false)}
+                aria-label="Fechar"
               >
-                ✕
+                <span className="ms ms-18">close</span>
               </button>
             </div>
 
-            <form onSubmit={handleSaveProduct} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Nome do Produto</label>
-                <input 
+            <form onSubmit={handleSaveProduct}>
+              <div className="k-field">
+                <label htmlFor="prod-name">Nome do produto</label>
+                <input
+                  id="prod-name"
+                  type="text"
                   required
-                  type="text" 
-                  value={prodName}
-                  onChange={e => setProdName(e.target.value)}
                   placeholder="Ex: Ovo Kinder Bueno"
-                  className="w-full bg-slate-800 border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                  value={prodName}
+                  onChange={(event) => setProdName(event.target.value)}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1">Preço (R$)</label>
-                  <input 
+              <div className="k-row" style={{ gap: 12, alignItems: "flex-start" }}>
+                <div className="k-field k-fill">
+                  <label htmlFor="prod-price">Preço (R$)</label>
+                  <input
+                    id="prod-price"
+                    type="number"
                     required
-                    type="number" 
+                    min="0.01"
                     step="0.01"
+                    placeholder="0,00"
                     value={prodPrice}
-                    onChange={e => setProdPrice(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full bg-slate-800 border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                    onChange={(event) => setProdPrice(event.target.value)}
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-400 mb-1">Qtd. de Cascas</label>
+                <div className="k-field k-fill">
+                  <label htmlFor="prod-cascas">Qtd. de cascas</label>
                   <select
+                    id="prod-cascas"
                     value={prodCascas}
-                    onChange={e => setProdCascas(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                    onChange={(event) => setProdCascas(event.target.value)}
                   >
-                    <option value="1">1 Casca</option>
-                    <option value="2">2 Cascas</option>
+                    <option value="1">1 casca</option>
+                    <option value="2">2 cascas</option>
                   </select>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Descrição</label>
-                <textarea 
-                  rows="2"
-                  value={prodDescription}
-                  onChange={e => setProdDescription(e.target.value)}
+              <div className="k-field">
+                <label htmlFor="prod-description">Descrição</label>
+                <textarea
+                  id="prod-description"
                   placeholder="Ingredientes ou observações..."
-                  className="w-full bg-slate-800 border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 resize-none"
+                  value={prodDescription}
+                  onChange={(event) => setProdDescription(event.target.value)}
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">
-                  Foto do Produto {editingProduct && '(Opcional se não for alterar)'}
+              <div className="k-field">
+                <label htmlFor="prod-image">
+                  Foto do produto {editingProduct && "(opcional se não for alterar)"}
                 </label>
-                <input 
-                  type="file" 
-                  accept="image/png, image/jpeg, image/jpg"
-                  onChange={e => setProdImage(e.target.files[0] || null)}
-                  className="w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:bg-slate-800 file:text-slate-200 hover:file:bg-slate-700"
+                <input
+                  id="prod-image"
+                  type="file"
+                  accept="image/png, image/jpeg, image/jpg, image/webp"
+                  onChange={(event) => setProdImage(event.target.files?.[0] || null)}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+              <div className="k-row" style={{ justifyContent: "flex-end", marginTop: 8 }}>
                 <button
                   type="button"
-                  onClick={() => setIsProductModalOpen(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded transition cursor-pointer"
+                  className="k-btn ghost"
+                  onClick={() => setModalOpen(false)}
+                  disabled={isSubmitting}
                 >
                   Cancelar
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingProd}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium rounded transition cursor-pointer"
-                >
-                  {isSubmittingProd ? 'Salvando...' : 'Salvar Produto'}
+                <button type="submit" className="k-btn primary" disabled={isSubmitting}>
+                  <span className="ms ms-18">save</span>
+                  {isSubmitting ? "Salvando..." : "Salvar produto"}
                 </button>
               </div>
             </form>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }

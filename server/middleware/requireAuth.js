@@ -1,5 +1,5 @@
-const jwt = require('jsonwebtoken');
-const config = require('../config/env');
+const jwt = require("jsonwebtoken");
+const config = require("../config/env");
 
 const JWT_SECRET = config.jwt.secret;
 
@@ -9,65 +9,100 @@ const JWT_SECRET = config.jwt.secret;
 function requireAuth(req, res, next) {
   const authHeader = req.headers.authorization;
 
-  // 1. Verifica se o cabeçalho Authorization foi fornecido
   if (!authHeader) {
-    return res.status(401).json({ error: 'Token de autenticação não fornecido.' });
+    return res
+      .status(401)
+      .json({ error: "Token de autenticação não fornecido." });
   }
 
-  // 2. Extrai o token do formato "Bearer <TOKEN>"
-  const parts = authHeader.split(' ');
+  const parts = authHeader.split(" ");
 
   if (parts.length !== 2) {
-    return res.status(401).json({ error: 'Erro no formato do Token. Use: Bearer <token>' });
+    return res
+      .status(401)
+      .json({ error: "Erro no formato do Token. Use: Bearer <token>" });
   }
 
   const [scheme, token] = parts;
 
   if (!/^Bearer$/i.test(scheme)) {
-    return res.status(401).json({ error: 'Token malformatado.' });
+    return res.status(401).json({ error: "Token malformatado." });
   }
 
-  // 3. Valida a assinatura e expiração do token
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
 
-    // Injeta os dados do usuário e tenant (company_id) na requisição
     req.user = {
       id: decoded.id,
       email: decoded.email,
       name: decoded.name,
-      role: decoded.role, // Ex: 'ADMIN', 'GERENTE', 'CAIXA', 'OPERADOR'
+      role: decoded.role,
       company_id: decoded.company_id || decoded.companyId || null,
-      is_admin: decoded.is_admin || decoded.role === 'ADMIN'
+      tenant_id:
+        decoded.tenant_id || decoded.company_id || decoded.companyId || null,
+      is_admin: decoded.is_admin || decoded.role === "ADMIN",
+      permissions: Array.isArray(decoded.permissions)
+        ? decoded.permissions
+        : [],
     };
 
     return next();
   } catch (err) {
-    return res.status(401).json({ error: 'Token inválido ou expirado. Faça login novamente.' });
+    return res
+      .status(401)
+      .json({ error: "Token inválido ou expirado. Faça login novamente." });
   }
 }
 
-/**
- * Middleware para restrição por cargos/perfis (RBAC)
- * Exemplo de uso nas rotas: requireRole(['ADMIN', 'GERENTE'])
- */
 function requireRole(allowedRoles = []) {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(401).json({ error: 'Usuário não autenticado.' });
+      return res.status(401).json({ error: "Usuário não autenticado." });
     }
 
-    const hasPermission = allowedRoles.includes(req.user.role) || req.user.is_admin;
+    const hasPermission =
+      allowedRoles.includes(req.user.role) || req.user.is_admin;
 
     if (!hasPermission) {
-      return res.status(403).json({ error: 'Acesso negado. Perfil sem permissão para esta operação.' });
+      return res
+        .status(403)
+        .json({
+          error: "Acesso negado. Perfil sem permissão para esta operação.",
+        });
     }
 
     return next();
   };
 }
 
+function requirePermission(permission) {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ error: "Usuário não autenticado." });
+    }
+
+    const explicitPermissions = new Set(
+      Array.isArray(req.user.permissions) ? req.user.permissions : [],
+    );
+    const roleName = String(req.user.role || "").toUpperCase();
+    const isAdmin = Boolean(req.user.is_admin) || roleName === "ADMIN";
+
+    if (
+      isAdmin ||
+      explicitPermissions.has(permission) ||
+      explicitPermissions.has("*")
+    ) {
+      return next();
+    }
+
+    return res
+      .status(403)
+      .json({ error: `Permissão necessária: ${permission}` });
+  };
+}
+
 module.exports = {
   requireAuth,
-  requireRole
+  requireRole,
+  requirePermission,
 };

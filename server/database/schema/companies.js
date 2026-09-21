@@ -38,7 +38,7 @@ const companiesSchema = {
     secondary_color: { type: 'VARCHAR(7)', nullable: true },
 
     // SaaS
-    plan: { type: 'VARCHAR(50)', defaultValue: "'FREE'", nullable: false },
+  [plan]: { type: 'VARCHAR(50)', defaultValue: "'FREE'", nullable: false },
     status: { type: 'VARCHAR(50)', defaultValue: "'ACTIVE'", nullable: false },
 
     // Auditoria

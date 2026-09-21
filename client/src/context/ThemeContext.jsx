@@ -5,11 +5,11 @@ const ThemeContext = createContext(null);
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     const savedTheme = localStorage.getItem('@Redelicias:theme');
-    if (savedTheme) return savedTheme;
+    if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme;
 
-    // Caso não haja tema salvo, detecta a preferência do sistema operacional
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    return prefersDark ? 'dark' : 'light';
+    // Padrão do produto: tema claro do design system Kinetic
+    // (a variante escura do Image 15.markdown fica disponível no toggle)
+    return 'light';
   });
 
   useEffect(() => {

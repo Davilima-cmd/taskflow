@@ -1,0 +1,99 @@
+const EstoqueService = require("./service");
+
+class EstoqueController {
+  async listProdutos(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.listProdutos(req.user, req.query || {}),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao listar produtos." });
+    }
+  }
+
+  async createProduto(req, res) {
+    try {
+      return res
+        .status(201)
+        .json(await EstoqueService.createProduto(req.user, req.body));
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao criar produto." });
+    }
+  }
+
+  async updateProduto(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.updateProduto(req.user, req.params.id, req.body),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao atualizar produto." });
+    }
+  }
+
+  async deleteProduto(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.deleteProduto(req.user, req.params.id),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao remover produto." });
+    }
+  }
+
+  async listArmazens(req, res) {
+    try {
+      return res.json(await EstoqueService.listArmazens(req.user));
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao listar armazéns." });
+    }
+  }
+
+  async createArmazem(req, res) {
+    try {
+      return res
+        .status(201)
+        .json(await EstoqueService.createArmazem(req.user, req.body));
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao criar armazém." });
+    }
+  }
+
+  async listSaldos(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.listSaldos(req.user, req.query || {}),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao listar saldos." });
+    }
+  }
+
+  async registrarMovimento(req, res) {
+    try {
+      return res
+        .status(201)
+        .json(await EstoqueService.registrarMovimento(req.user, req.body));
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao registrar movimento." });
+    }
+  }
+}
+
+module.exports = new EstoqueController();

@@ -166,7 +166,7 @@ export default function UserControl() {
           <thead>
             <tr style={{ 
               borderBottom: '1px solid var(--glass-border)', 
-              background: 'rgba(255, 255, 255, 0.02)',
+              background: 'var(--k-panel-low)',
               color: 'var(--ink-soft)',
               fontSize: '11px',
               textTransform: 'uppercase',
@@ -198,7 +198,7 @@ export default function UserControl() {
                 const userRole = user.role || (user.is_admin ? 'ADMIN' : 'VENDEDOR');
                 return (
                   <tr key={user.id} style={{ 
-                    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+                    borderBottom: '1px solid var(--k-panel-low)',
                     transition: 'background 0.2s ease'
                   }}>
                     {/* Usuário + Avatar */}
@@ -225,7 +225,7 @@ export default function UserControl() {
                         display: 'inline-block',
                         background: userRole === 'ADMIN' ? 'rgba(244, 63, 94, 0.18)' : userRole === 'FINANCEIRO' ? 'rgba(16, 185, 129, 0.18)' : 'rgba(59, 130, 246, 0.18)',
                         color: userRole === 'ADMIN' ? '#f43f5e' : userRole === 'FINANCEIRO' ? '#34d399' : '#60a5fa',
-                        border: `1px solid ${userRole === 'ADMIN' ? 'rgba(244, 63, 94, 0.35)' : userRole === 'FINANCEIRO' ? 'rgba(16, 185, 129, 0.35)' : 'rgba(59, 130, 246, 0.35)'}`
+                        border: `1px solid ${userRole === 'ADMIN' ? 'rgba(244, 63, 94, 0.35)' : userRole === 'FINANCEIRO' ? 'var(--k-success-soft)' : 'var(--k-accent-soft)'}`
                       }}>
                         {userRole}
                       </span>
@@ -242,9 +242,9 @@ export default function UserControl() {
                           fontSize: '11px',
                           fontWeight: 700,
                           cursor: 'pointer',
-                          background: user.is_suspended ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.15)',
-                          color: user.is_suspended ? '#fca5a5' : '#6ee7b7',
-                          border: `1px solid ${user.is_suspended ? 'rgba(239, 68, 68, 0.4)' : 'rgba(16, 185, 129, 0.3)'}`,
+                          background: user.is_suspended ? 'var(--k-danger-soft)' : 'var(--k-success-soft)',
+                          color: user.is_suspended ? 'var(--k-danger-soft-ink)' : 'var(--k-success-soft-ink)',
+                          border: `1px solid ${user.is_suspended ? 'var(--k-danger-soft)' : 'var(--k-success-soft)'}`,
                           transition: 'all 0.2s ease'
                         }}
                       >
@@ -280,9 +280,9 @@ export default function UserControl() {
                             padding: '5px 10px',
                             fontSize: '12px',
                             borderRadius: 'var(--radius)',
-                            border: '1px solid rgba(239, 68, 68, 0.3)',
-                            background: 'rgba(239, 68, 68, 0.15)',
-                            color: '#fca5a5',
+                            border: '1px solid var(--k-danger-soft)',
+                            background: 'var(--k-danger-soft)',
+                            color: 'var(--k-danger-soft-ink)',
                             cursor: 'pointer',
                             transition: 'all 0.2s ease'
                           }}

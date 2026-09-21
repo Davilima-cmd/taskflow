@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext.jsx';
+import api from '../services/api';
 
 const CHANNEL = 'geral';
 let socket;
@@ -19,16 +20,26 @@ export default function Chat() {
   }, []);
 
   useEffect(() => {
-    // Carrega o histórico via REST
-    fetch(`/api/chat/${CHANNEL}/history`, { credentials: 'include' })
-      .then((r) => r.json())
-      .then((data) => setMessages(Array.isArray(data) ? data : []))
-      .catch(() => setMessages([]));
+    let cancelled = false;
 
-    // Inicializa a conexão via WebSockets
-    socket = io('/', { 
+    async function loadHistory() {
+      try {
+        // Usa a instância autenticada (JWT via Authorization) em vez de fetch sem token
+        const { data } = await api.get(`/chat/${CHANNEL}/history`);
+        if (!cancelled) setMessages(Array.isArray(data) ? data : []);
+      } catch (err) {
+        if (!cancelled) setMessages([]);
+      }
+    }
+    loadHistory();
+
+    // Inicializa a conexão via WebSockets com JWT (handshake auth) — antes quebrava por falta de auth
+    const token = localStorage.getItem('@Redelicias:token')?.replace(/^"(.*)"$/, '$1') || '';
+    socket = io('/', {
       withCredentials: true,
-      transports: ['websocket', 'polling']
+      transports: ['websocket', 'polling'],
+      auth: { token },
+      query: { token },
     });
 
     socket.emit('join', CHANNEL);
@@ -44,6 +55,7 @@ export default function Chat() {
     });
 
     return () => {
+      cancelled = true;
       if (socket) socket.disconnect();
     };
   }, []);
@@ -125,7 +137,7 @@ export default function Chat() {
           display: 'flex', 
           flexDirection: 'column', 
           gap: '14px',
-          background: 'rgba(0, 0, 0, 0.15)'
+          background: 'var(--k-panel-low)'
         }}>
           {messages.length === 0 && (
             <div style={{ margin: 'auto', color: 'var(--ink-soft)', fontSize: '13px' }}>
@@ -158,10 +170,10 @@ export default function Chat() {
                   maxWidth: '70%',
                   padding: '10px 14px',
                   borderRadius: isMe ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
-                  background: isMe ? 'rgba(225, 29, 72, 0.25)' : 'rgba(255, 255, 255, 0.08)',
-                  border: `1px solid ${isMe ? 'rgba(225, 29, 72, 0.4)' : 'var(--glass-border)'}`,
+                  background: isMe ? 'var(--k-accent)' : 'var(--k-line)',
+                  border: `1px solid ${isMe ? 'var(--k-accent-hover)' : 'var(--glass-border)'}`,
                   backdropFilter: 'blur(10px)',
-                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+                  boxShadow: '0 4px 12px var(--k-panel-low)',
                   color: 'var(--ink)'
                 }}>
                   {!isMe && (
@@ -188,7 +200,7 @@ export default function Chat() {
                             alignItems: 'center',
                             gap: '8px',
                             padding: '8px 12px',
-                            background: 'rgba(0, 0, 0, 0.2)',
+                            background: 'var(--k-panel)',
                             borderRadius: '8px',
                             color: 'var(--ink)',
                             textDecoration: 'none',
@@ -253,7 +265,7 @@ export default function Chat() {
         {selectedFile && (
           <div style={{ 
             padding: '10px 16px', 
-            background: 'rgba(0,0,0,0.3)', 
+            background: 'var(--k-panel)', 
             borderTop: '1px solid var(--glass-border)',
             display: 'flex',
             alignItems: 'center',
@@ -282,7 +294,7 @@ export default function Chat() {
           onSubmit={send} 
           style={{ 
             padding: '12px 16px', 
-            background: 'rgba(255, 255, 255, 0.03)', 
+            background: 'var(--k-panel-low)', 
             borderTop: '1px solid var(--glass-border)',
             display: 'flex',
             gap: '10px',
@@ -313,7 +325,7 @@ export default function Chat() {
             onChange={(e) => setText(e.target.value)}
             style={{
               flex: 1,
-              background: 'rgba(0, 0, 0, 0.2)',
+              background: 'var(--k-panel)',
               border: '1px solid var(--glass-border)',
               borderRadius: 'var(--radius)',
               padding: '10px 14px',
