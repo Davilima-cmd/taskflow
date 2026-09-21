@@ -4,11 +4,16 @@ const jwt = require("jsonwebtoken");
 const db = require("../db");
 const config = require("../config/env");
 const { requireAuth } = require("../middleware/requireAuth");
+const rateLimit = require("../middleware/rateLimiter");
 
 const router = express.Router();
 
 const JWT_SECRET = config.jwt.secret;
 const JWT_EXPIRES_IN = config.jwt.expiresIn || "7d";
+
+const loginLimiter = rateLimit(5, 60000);
+const registerLimiter = rateLimit(3, 3600000);
+
 
 const PALETTE = [
   "#6366f1",
@@ -101,7 +106,7 @@ function generateToken(user) {
 }
 
 // 1. Registro de Usuário (Retorna o Usuário + Token)
-router.post("/register", async (req, res) => {
+router.post("/register", registerLimiter, async (req, res) => {
   const { name, email, password } = req.body;
   if (!name || !email || !password) {
     return res.status(400).json({ error: "Preencha nome, e-mail e senha." });
@@ -165,7 +170,7 @@ router.post("/register", async (req, res) => {
 });
 
 // 2. Login de Usuário (Gera Token JWT)
-router.post("/login", async (req, res) => {
+router.post("/login", loginLimiter, async (req, res) => {
   const { email, password } = req.body;
 
   if (!email || !password) {

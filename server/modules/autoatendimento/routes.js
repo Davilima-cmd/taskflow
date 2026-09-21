@@ -3,6 +3,7 @@ const multer = require("multer");
 const path = require("node:path");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+const rateLimit = require("../../middleware/rateLimiter");
 const controller = require("./controller");
 const { requireAuth } = require("../../middleware/requireAuth");
 
@@ -67,14 +68,15 @@ function validateImageSignature(req, res, next) {
 }
 
 // ?? Rutas P?BLICAS (sin autenticaci?n) ? Autoatendimento del cliente
+const publicLimiter = rateLimit(20, 60000);
 const publicRouter = Router();
-publicRouter.get("/self-order", (req, res) =>
+publicRouter.get("/self-order", publicLimiter, (req, res) =>
   controller.publicConfig(req, res),
 );
-publicRouter.post("/self-order", (req, res) =>
+publicRouter.post("/self-order", publicLimiter, (req, res) =>
   controller.submitOrder(req, res),
 );
-publicRouter.post("/self-order/payment", upload.single("image"), validateImageSignature, (req, res) =>
+publicRouter.post("/self-order/payment", publicLimiter, upload.single("image"), validateImageSignature, (req, res) =>
   controller.submitReceipt(req, res),
 );
 

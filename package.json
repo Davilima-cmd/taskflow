@@ -1,0 +1,17 @@
+{
+  "name": "taskflow-erp",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "build": "npm run build --prefix client",
+    "build:check": "npm run build && node --check server/index.js",
+    "test": "node --test ./tests/**/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "mssql": "^12.7.0"
+  }
+}
+
