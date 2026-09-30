@@ -32,3 +32,6 @@ Thumbs.db
 
 # Backups locais de refatoração (não versionar)
 backups/
+
+# Artefatos gerados por ferramentas de inspeção de schema (regeneráveis)
+server/database/tools/migration-report.txt
