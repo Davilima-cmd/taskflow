@@ -1,3 +1,6 @@
+// ATENÇÃO: runner LEGADO (PostgreSQL) — desconectado do boot e NÃO deve ser executado.
+// Motivo: o banco oficial do produto é SQL Server (T-SQL). Ver server/ARCHITECTURE.md, seção 0.
+// O runner oficial é `server/database/runMigrations.js`, que aplica `server/database/migrations/NNN_*.sql`.
 const fs = require('fs');
 const path = require('path');
 const db = require('../db');

@@ -1,8 +1,22 @@
 # 🏗️ Arquitetura ERP — Padrões e Componentes
 
-**Versão:** 1.0  
-**Data:** 21/09/2026  
-**Status:** P0 Infrastructure em implementação
+**Versão:** 2.0  
+**Data:** 30/09/2026  
+**Status:** Consolidação técnica (Rodada 2)
+
+---
+
+## 0. 🗄️ Banco de dados — decisão definitiva
+
+> **Banco de dados oficial: SQL Server via `mssql` (Azure SQL).**
+> Referências a PostgreSQL em documentação histórica são resquício e não se aplicam.
+
+- **Produto oficial do banco:** SQL Server (Azure SQL), dialect **T-SQL**, driver `mssql`.
+- **Não migrar para PostgreSQL.** Não escrever código, driver, script ou dependência nova pensando em Postgres.
+- O prompt-mestre original citava PostgreSQL por herança de texto genérico. As regras de fundo exigidas valem idênticas em SQL Server: integridade referencial, FKs, índices, constraints, transações, migrations versionadas, soft delete, isolamento por `company_id` e performance — muda apenas a sintaxe.
+- Scripts legados em `server/database/migrations/*.js` e `server/database/seeds/defaultAdmin.js` estão em **PostgreSQL puro** (`SERIAL`, `ON CONFLICT`, `CREATE EXTENSION`) — são desconectados do boot, incompatíveis com T-SQL e estão preservados apenas como histórico em `server/database/migrations/legacy/`.
+- Toda DDL nova nasce como migration T-SQL versionada em `server/database/migrations/NNN_*.sql`, aplicada pelo runner (`server/database/runMigrations.js`).
+- Capa de compatibilidade: `server/db.js` mantém um tradutor limitado de SQL (`translateSql`) apenas para as queries legadas da aplicação que já usam sintaxe próxima de Postgres (`RETURNING`, `LIMIT`, `$1`) — isso é compatibilidade de leitura de código, **não** uma opção de banco alternativo.
 
 ---
 

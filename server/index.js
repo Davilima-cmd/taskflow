@@ -5,7 +5,9 @@ const { Server } = require("socket.io");
 const path = require("node:path");
 const fs = require("node:fs");
 const jwt = require("jsonwebtoken");
-require("dotenv").config();
+// Caminho explícito: boot funciona com `node server/index.js` (cwd = raiz) e
+// com `cd server && npm start`. Carrega server/.env independentemente de cwd.
+require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 const { query, initDb, closeDb, exec } = require("./db");
 const db = { query };

@@ -1,4 +1,7 @@
-require("dotenv").config();
+const path = require("node:path");
+// Caminho explícito: o boot funciona tanto a partir da raiz (`node server/index.js`)
+// quanto de dentro de `server/` — sem depender de process.cwd().
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 const env = process.env.NODE_ENV || "development";
 

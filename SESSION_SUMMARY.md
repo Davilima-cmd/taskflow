@@ -1,4 +1,4 @@
-# Resumo da Sessão: P0 Infrastructure + Semana 2 Integração
+# Resumo da Sessão: P0 Infrastructure + Semana 2 Integração + Rodada 2 (SQL Server)
 
 ## Objetivos Alcançados
 
@@ -127,6 +127,67 @@ grupo_fornecedor (especialização)
 
 ---
 
+### 4. ✅ Rodada 2 — SQL Server oficial + Migrations versionadas T-SQL (Finalizado)
+
+Formalizou o **SQL Server (T-SQL)** como banco oficial do produto, descartou
+PostgreSQL, e substituiu o DDL imperativo do `db.js` por um motor de
+**migrations versionadas e idempotentes**.
+
+**Decisão de banco (definitiva):**
+- SQL Server (Azure SQL) é o banco oficial; PostgreSQL descartado.
+- Documentado em `server/ARCHITECTURE.md` (seção "Banco de dados") e no header de `server/db.js`.
+- Scripts legados (Postgres) isolados em `server/database/legacy/` e
+  `server/database/migrations/legacy/` — nunca executados pelo runner.
+
+**Refatoração do boot (`server/db.js`):**
+- Removidas as funções de DDL imperativas (`createTable`, `ensureColumn`, `initDb` antigo).
+- Novo `initDb` = conecta + aplica `migrationRunner` + seeds de bootstrap (`bootstrapBoard`).
+- `bootstrapBoard` convertido para T-SQL idempotente.
+- O schema **não** é mais criado no boot: vive exclusivamente nas migrations versionadas.
+
+**Motor de migrations (novo):**
+- `server/database/migrationRunner.js`: transação por migration, controle por
+  `schema_migrations`, checksum SHA-256 (arquivo alterado pós-aplicação gera
+  apenas aviso), split de batches (`GO`), sem DROP destrutivo.
+- `server/database/runMigrations.js`: CLI (`--dry-run` disponível).
+- `server/database/migrations/001_baseline_schema.sql`: baseline T-SQL gerada a
+  partir do DDL histórico do `db.js` (reproduz o schema legado, idempotente).
+- `server/database/migrations/002_align_schema.sql`: fecha lacunas entre o
+  schema real e o esperado pelo código:
+  - `saldos_estoque.armazem_id` (usado por `_loadSaldo`/`_saveSaldo`);
+  - tabela `faturamentos` + FK `company_id` + índice (usada pelo módulo
+    faturamento e notificações — antes **não existia** em nenhum schema).
+
+**Robustez de env (boot a partir de qualquer cwd):**
+- `db.js`, `config/env.js` e `index.js` agora carregam `server/.env` por
+  caminho explícito (`__dirname`), não dependem de `process.cwd()`.
+
+**Ferramentas de inspeção (novas, em `server/database/tools/`):**
+- `schemaSnapshot.js`: snapshot do schema real (tabelas/colunas/FKs).
+- `diffSnapshot.js`: diff entre dois snapshots (colunas/tabelas novas/removidas).
+- `applyMigrations.js`: dry-run + apply + verify com relatório em arquivo.
+- `smokeReads.js`: queries somente leitura exatas dos repositórios (prova de schema).
+- `diagnose.js`: diagnóstico de colunas reais vs. esperadas.
+
+**Validação (banco real — Azure SQL):**
+- Migrations 001+002 aplicadas sem erro (idempotente, 2ª execução = no-op).
+- Snapshot antes→depois: 27 → 33 tabelas; **nenhuma tabela/coluna removida**
+  (zero perda de dados). Novas: `audit_logs, faturamentos, grupo_fornecedor,
+  grupos, notification_ack, schema_migrations`; colunas adicionadas:
+  `movimentos_estoque` (+7) e `saldos_estoque.armazem_id`.
+- **Boot test** (`node server/index.js`): conecta, detecta migrations já
+  aplicadas, aplica seed e sobe o Express (porta 3001) sem erros.
+- **Dependency check**: nenhum módulo importa `createTable`/`ensureColumn`
+  (restaram apenas no gerador legado protegido).
+- **Smoke reads**: queries de estoque e faturamento executam sem "Invalid
+  column name" — módulos que estavam quebrados agora funcionam.
+
+**Nota sobre migrations 004/005 (referenciadas acima):** são scripts
+históricos que foram movidos para `migrations/legacy/` e **suplantados por
+001/002**. Não são executados pelo runner atual.
+
+---
+
 ## Resultados Finais
 
 ### Testes
@@ -156,21 +217,35 @@ dist/assets/index-DaB0Bd5A.js   1,551.59 kB │ gzip: 397.80 kB
 
 ---
 
-## Próximos Passos (Semana 3+)
+## Próximos Passos (Rodada 3+ — Integrações sobre o schema SQL Server consolidado)
 
-### Imediato (Semana 2 - Quinta-feira)
-- [ ] Criar index.js para módulo Integracao
-- [ ] Verificar integrção no app.js principal
-- [ ] Testes de integração (E2E) com middleware auth
-- [ ] Merge para main
+> Base sólida: SQL Server oficial, migrations versionadas, schema alinhado ao
+> código (001+002 aplicados), boot testado. As integrações abaixo devem operar
+> **sempre** via migrations (DDL) + regra de domínio central (`estoque/domain.js`).
 
-### Curto Prazo (Semana 3)
-- [ ] Módulo Compras: consumir eventos de Fornecedor
-- [ ] Módulo Vendas: consumir eventos de PDV/Pedidos
-- [ ] Dashboard KPI: aggregar eventos
-- [ ] Começar especialização Cliente (tipo=CLIENTE em grupos)
+### Bloco 1 — Fluxo Reserva → Baixa (estoque × pedidos × faturamento)
+- [ ] Criar pedido → movimentação de tipo `reserva` por item (disponível = físico − reservado)
+- [ ] Faturar → converter reserva em `saida` (baixa real de estoque físico)
+- [ ] Cancelar/devolver → reverter a reserva (`cancelamento`)
+- [ ] Publicar via EventBus para dashboard/auditoria/notificações (regra só em `domain.js`)
 
-### Médio Prazo (Semana 4-6)
+### Bloco 2 — Financeiro completo
+- [ ] Faturamento gera título a receber (`financial_records`) automaticamente
+- [ ] Baixa de faturamento atualiza o financeiro (event-driven)
+
+### Bloco 3 — Dashboard
+- [ ] KPIs agregados (faturamento, pedidos, estoque, financeiro)
+
+### Bloco 4 — Compras com cotação
+- [ ] Cotações → pedido de compra → entrada em estoque
+
+### Bloco 5 — Concorrência e integridade
+- [ ] Testes de concorrência (reserva acima do saldo disponível)
+- [ ] Testes de integridade (FK, soft delete, isolamento multi-tenant)
+
+### Histórico (Semana 2 — concluído/antigo)
+- [x] Módulo Integração/Fornecedor (polimórfico `grupos`)
+- [ ] Especialização Cliente (tipo=CLIENTE em grupos)
 - [ ] Implementar Transportadora (tipo=TRANSPORTADORA)
 - [ ] Módulo NF-e (consumir Compras + Vendas)
 - [ ] Relatórios (query consolidadas de múltiplos eventos)

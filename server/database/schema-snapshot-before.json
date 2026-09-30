@@ -1,0 +1,2646 @@
+{
+  "tables": {
+    "armazens": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "endereco",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "observacoes",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__armazens__3213E83F8EAC618E",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "boards": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__boards__3213E83FE9660B4E",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "categories": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__categori__3213E83F52CFA3FD",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "clientes": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "codigo",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "grupo_cliente_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "telefone",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "documento",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "endereco",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "observacoes",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__clientes__3213E83F8DA4E315",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "colaboradores": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "codigo",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "grupo_colaborador_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "cargo",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "telefone",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "usuario_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__colabora__3213E83F42F8B309",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "columns": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "board_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "position",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__columns__3213E83FF8F5F10F",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK__columns__board_i__7C4F7684",
+          "column_name": "board_id",
+          "ref_table": "boards",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "companies": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "uuid",
+          "data_type": "uniqueidentifier",
+          "max_length": 16,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "trade_name",
+          "data_type": "nvarchar",
+          "max_length": 510,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "legal_name",
+          "data_type": "nvarchar",
+          "max_length": 510,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "cnpj",
+          "data_type": "nvarchar",
+          "max_length": 36,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "nvarchar",
+          "max_length": 510,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "phone",
+          "data_type": "nvarchar",
+          "max_length": 40,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "whatsapp",
+          "data_type": "nvarchar",
+          "max_length": 40,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "state_registration",
+          "data_type": "nvarchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "municipal_registration",
+          "data_type": "nvarchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "zip_code",
+          "data_type": "nvarchar",
+          "max_length": 16,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "street",
+          "data_type": "nvarchar",
+          "max_length": 510,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "number",
+          "data_type": "nvarchar",
+          "max_length": 40,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "district",
+          "data_type": "nvarchar",
+          "max_length": 200,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "city",
+          "data_type": "nvarchar",
+          "max_length": 200,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "state",
+          "data_type": "nvarchar",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "country",
+          "data_type": "nvarchar",
+          "max_length": 100,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "logo_url",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "primary_color",
+          "data_type": "nvarchar",
+          "max_length": 14,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "secondary_color",
+          "data_type": "nvarchar",
+          "max_length": 14,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "plan",
+          "data_type": "nvarchar",
+          "max_length": 100,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "nvarchar",
+          "max_length": 100,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime2",
+          "max_length": 8,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime2",
+          "max_length": 8,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime2",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__companie__3213E83F6AB50EF2",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        },
+        {
+          "index_name": "UQ__companie__35BD3E4875D13E07",
+          "is_unique": true,
+          "is_primary_key": false,
+          "column_name": "cnpj",
+          "key_ordinal": 1
+        },
+        {
+          "index_name": "UQ__companie__7F4279313788853D",
+          "is_unique": true,
+          "is_primary_key": false,
+          "column_name": "uuid",
+          "key_ordinal": 1
+        },
+        {
+          "index_name": "UQ__companie__AB6E61645BFF989D",
+          "is_unique": true,
+          "is_primary_key": false,
+          "column_name": "email",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "compras": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "fornecedor_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "numero",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "valor_total",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "data_pedido",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "data_recebimento",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "observacoes",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__compras__3213E83FB90E462F",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "customers": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "phone",
+          "data_type": "varchar",
+          "max_length": 30,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "notes",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__customer__3213E83FBB5026C8",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "financial_records": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "type",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "description",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "payment_method",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "task_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "due_date",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "category",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "reference_type",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "reference_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "paid_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__financia__3213E83F3EFAA719",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "fornecedores": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "codigo",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "grupo_fornecedor_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "telefone",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "documento",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "endereco",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "observacoes",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__forneced__3213E83F2C2B1C57",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "grupos_cliente": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "descricao",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__grupos_c__3213E83F7AD3EF50",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "grupos_colaborador": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "descricao",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__grupos_c__3213E83F07071679",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "grupos_fornecedor": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "nome",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "descricao",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__grupos_f__3213E83F872A63D2",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "messages": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "channel",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "user_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "content",
+          "data_type": "varchar",
+          "max_length": -1,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__messages__3213E83F14CD9383",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK__messages__user_i__25518C17",
+          "column_name": "user_id",
+          "ref_table": "users",
+          "ref_column": "id",
+          "on_delete": "NO_ACTION"
+        }
+      ]
+    },
+    "movimentos_estoque": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "armazem_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "tipo",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "quantidade",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "custo_unitario",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "origem_tipo",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "origem_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "documento_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "data",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__moviment__3213E83FF6DB3CA0",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK_movimentos_estoque_product",
+          "column_name": "product_id",
+          "ref_table": "products",
+          "ref_column": "id",
+          "on_delete": "NO_ACTION"
+        }
+      ]
+    },
+    "order_items": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "task_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "product_name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "price",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "subtotal",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__order_it__3213E83F5634D91E",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK_order_items_task",
+          "column_name": "task_id",
+          "ref_table": "tasks",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "payment_receipts": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "order_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "customer_name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "image_url",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "validated_by",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "validated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__payment___3213E83F9B2C46CB",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK_payment_receipts_order",
+          "column_name": "order_id",
+          "ref_table": "tasks",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "product_stock_movements": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "type",
+          "data_type": "varchar",
+          "max_length": 10,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "previous_stock",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "new_stock",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "reason",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__product___3213E83F93139F75",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK_product_stock_movements_products",
+          "column_name": "product_id",
+          "ref_table": "products",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "products": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "description",
+          "data_type": "varchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "price",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "cascas",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "image_url",
+          "data_type": "varchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "stock_quantity",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "category",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "sku",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "unidade",
+          "data_type": "varchar",
+          "max_length": 20,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "preco_custo",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "preco_venda",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "estoque_minimo",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "observacoes",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "tenant_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "grupo_produto_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__products__3213E83F83A95A55",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "saldos_estoque": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "reserved_quantity",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "available_quantity",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "min_stock",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__saldos_e__3213E83F831A9B30",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK_saldos_estoque_product",
+          "column_name": "product_id",
+          "ref_table": "products",
+          "ref_column": "id",
+          "on_delete": "NO_ACTION"
+        }
+      ]
+    },
+    "sellers": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "user_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "phone",
+          "data_type": "varchar",
+          "max_length": 30,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "commission_rate",
+          "data_type": "decimal",
+          "max_length": 5,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "is_active",
+          "data_type": "bit",
+          "max_length": 1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__sellers__3213E83F84A0EDD4",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "settings": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "key",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "value",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__settings__3213E83F176B2B26",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    },
+    "subtasks": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "task_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "title",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "is_completed",
+          "data_type": "bit",
+          "max_length": 1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "position",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__subtasks__3213E83F2F7DA7E6",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK__subtasks__task_i__151B244E",
+          "column_name": "task_id",
+          "ref_table": "tasks",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        }
+      ]
+    },
+    "task_activities": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "task_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "user_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "action_text",
+          "data_type": "varchar",
+          "max_length": -1,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__task_act__3213E83FD5324C57",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK__task_acti__task___19DFD96B",
+          "column_name": "task_id",
+          "ref_table": "tasks",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        },
+        {
+          "fk_name": "FK__task_acti__user___1AD3FDA4",
+          "column_name": "user_id",
+          "ref_table": "users",
+          "ref_column": "id",
+          "on_delete": "SET_NULL"
+        }
+      ]
+    },
+    "tasks": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "board_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "column_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "title",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "description",
+          "data_type": "varchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "priority",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "due_date",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "assignee_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "position",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "cliente",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "sabor",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "tamanho",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "tipo_casca",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "qtd_casca",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "quantidade",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "valor_unitario",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "valor_total",
+          "data_type": "decimal",
+          "max_length": 9,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "status_pagamento",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "forma_pagamento",
+          "data_type": "varchar",
+          "max_length": 100,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "vendedor",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "seller_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "source",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "paid_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__tasks__3213E83F883AE379",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": [
+        {
+          "fk_name": "FK__tasks__assignee___06CD04F7",
+          "column_name": "assignee_id",
+          "ref_table": "users",
+          "ref_column": "id",
+          "on_delete": "NO_ACTION"
+        },
+        {
+          "fk_name": "FK__tasks__board_id__02FC7413",
+          "column_name": "board_id",
+          "ref_table": "boards",
+          "ref_column": "id",
+          "on_delete": "CASCADE"
+        },
+        {
+          "fk_name": "FK__tasks__column_id__03F0984C",
+          "column_name": "column_id",
+          "ref_table": "columns",
+          "ref_column": "id",
+          "on_delete": "NO_ACTION"
+        }
+      ]
+    },
+    "users": {
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": false,
+          "is_identity": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "password_hash",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": false,
+          "is_identity": false
+        },
+        {
+          "column_name": "color",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "role",
+          "data_type": "varchar",
+          "max_length": 50,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "is_admin",
+          "data_type": "bit",
+          "max_length": 1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "is_suspended",
+          "data_type": "bit",
+          "max_length": 1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "limit_date",
+          "data_type": "date",
+          "max_length": 3,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "updated_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "password",
+          "data_type": "varchar",
+          "max_length": 255,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "company_id",
+          "data_type": "int",
+          "max_length": 4,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "deleted_at",
+          "data_type": "datetime",
+          "max_length": 8,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "avatar_url",
+          "data_type": "nvarchar",
+          "max_length": -1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "phone",
+          "data_type": "varchar",
+          "max_length": 20,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "is_active",
+          "data_type": "bit",
+          "max_length": 1,
+          "is_nullable": true,
+          "is_identity": false
+        },
+        {
+          "column_name": "email_verified",
+          "data_type": "bit",
+          "max_length": 1,
+          "is_nullable": true,
+          "is_identity": false
+        }
+      ],
+      "indexes": [
+        {
+          "index_name": "PK__users__3213E83FE99C998A",
+          "is_unique": true,
+          "is_primary_key": true,
+          "column_name": "id",
+          "key_ordinal": 1
+        },
+        {
+          "index_name": "UQ__users__AB6E61647CA27BE8",
+          "is_unique": true,
+          "is_primary_key": false,
+          "column_name": "email",
+          "key_ordinal": 1
+        }
+      ],
+      "foreign_keys": []
+    }
+  }
+}
