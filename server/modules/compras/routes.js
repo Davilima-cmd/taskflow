@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   requireAuth,
+  requireCompany,
   requirePermission,
 } = require("../../middleware/requireAuth");
 const controller = require("./controller");
@@ -8,6 +9,7 @@ const controller = require("./controller");
 const router = express.Router();
 
 router.use(requireAuth);
+router.use(requireCompany);
 router.get(
   "/summary",
   requirePermission("compras.visualizar"),

@@ -38,6 +38,27 @@ class ApprovalService {
   }
 
   /**
+   * Verifica se uma CATEGORIA exige aprovação (ex.: fornecedor CRÍTICO).
+   * @returns {{ required: boolean, requiredRole: string|null }}
+   */
+  requiresApprovalForCategory(entityType, category, userRole) {
+    const rules = config.CATEGORY_APPROVALS[entityType];
+    if (!rules) return { required: false, requiredRole: null };
+
+    const normalizedCategory = String(category || '').trim().toUpperCase();
+    const requiredRole = rules[normalizedCategory];
+    if (!requiredRole) return { required: false, requiredRole: null };
+
+    const userHierarchy = config.ROLE_HIERARCHY[String(userRole || '').toUpperCase()] || 0;
+    const requiredHierarchy = config.ROLE_HIERARCHY[requiredRole] || 0;
+
+    return {
+      required: userHierarchy < requiredHierarchy,
+      requiredRole,
+    };
+  }
+
+  /**
    * Retorna lista de aprovadores elegíveis
    * @param {string} entityType - Tipo da entidade
    * @param {number} value - Valor para determinar quem pode aprovar
@@ -129,7 +150,7 @@ class ApprovalService {
   async _getUsersByRoles(roles, companyId) {
     const db = require('../../db');
     
-    const placeholders = roles.map((_, i) => `'${roles[i]}'`).join(',');
+    const placeholders = roles.map((_, i) => `$${i + 2}`);
     const result = await db.query(
       `SELECT id, name, email, role 
        FROM users 
@@ -137,9 +158,9 @@ class ApprovalService {
        AND role IN (${placeholders})
        AND deleted_at IS NULL
        AND is_active = 1`,
-      [companyId]
+      [companyId, ...roles],
     );
-    
+
     return result.rows;
   }
 

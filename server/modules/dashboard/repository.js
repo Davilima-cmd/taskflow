@@ -1,29 +1,32 @@
 const db = require("../../db");
+const { requireCompanyId } = require("../../utils/tenant");
 
 // ?????????????????????????????????????????????????????????????????????????
-// ?? M?DULO DASHBOARD ? M?tricas e Indicadores em tempo real
+// ?? MODULO DASHBOARD ? Metricas e indicadores (sempre por empresa)
+// Isolamento: fail-closed. Sem company_id a consulta e recusada em vez de
+// somar dados de todas as empresas.
 // ?????????????????????????????????????????????????????????????????????????
 const DashboardRepository = {
   _company(companyId) {
-    if (!companyId) return { clause: "", params: [] };
-    return { clause: " AND company_id = $1", params: [companyId] };
+    const scope = requireCompanyId(companyId, "consultar indicadores do dashboard");
+    return { clause: " AND company_id = $1", params: [scope] };
   },
 
   async todaySales(companyId) {
     const { clause, params } = this._company(companyId);
-    const p = [new Date().toISOString().slice(0, 10)];
-    p.push(...params);
-    let sqlText = `SELECT COALESCE(SUM(valor_total),0) AS total, COUNT(id) AS count
-      FROM tasks
-      WHERE DATE(created_at) = $1 AND deleted_at IS NULL${clause}`;
-    const { rows } = await db.query(sqlText, p);
+    const p = [new Date().toISOString().slice(0, 10), ...params];
+    const { rows } = await db.query(
+      `SELECT COALESCE(SUM(valor_total),0) AS total, COUNT(id) AS count
+       FROM tasks
+       WHERE DATE(created_at) = $1 AND deleted_at IS NULL${clause}`,
+      p,
+    );
     return rows[0] || { total: 0, count: 0 };
   },
 
   async monthSales(companyId) {
     const { clause, params } = this._company(companyId);
-    const p = [new Date().toISOString().slice(0, 7)];
-    p.push(...params);
+    const p = [new Date().toISOString().slice(0, 7), ...params];
     const { rows } = await db.query(
       `SELECT COALESCE(SUM(valor_total),0) AS total, COUNT(id) AS count
        FROM tasks
@@ -35,12 +38,14 @@ const DashboardRepository = {
 
   async ordersByStatus(companyId) {
     const { clause, params } = this._company(companyId);
-    let sqlText = `SELECT col.name AS status, COUNT(t.id) AS total
-      FROM tasks t
-      JOIN [columns] col ON col.id = t.column_id
-      WHERE t.deleted_at IS NULL${clause}
-      GROUP BY col.name ORDER BY total DESC`;
-    const { rows } = await db.query(sqlText, params);
+    const { rows } = await db.query(
+      `SELECT col.name AS status, COUNT(t.id) AS total
+       FROM tasks t
+       JOIN [columns] col ON col.id = t.column_id
+       WHERE t.deleted_at IS NULL AND t.company_id = $1
+       GROUP BY col.name ORDER BY total DESC`,
+      params,
+    );
     return rows;
   },
 
@@ -59,65 +64,64 @@ const DashboardRepository = {
 
   async salesBySeller(companyId) {
     const { clause, params } = this._company(companyId);
-    let sqlText = `SELECT COALESCE(s.name, 'Sem vendedor') AS seller,
-        COUNT(t.id) AS total_orders, COALESCE(SUM(t.valor_total),0) AS total
-      FROM tasks t
-      LEFT JOIN sellers s ON s.id = t.seller_id
-      WHERE t.deleted_at IS NULL${clause}
-      GROUP BY s.name ORDER BY total DESC`;
-    const { rows } = await db.query(sqlText, params);
+    const { rows } = await db.query(
+      `SELECT COALESCE(s.name, 'Sem vendedor') AS seller,
+          COUNT(t.id) AS total_orders, COALESCE(SUM(t.valor_total),0) AS total
+       FROM tasks t
+       LEFT JOIN sellers s ON s.id = t.seller_id
+       WHERE t.deleted_at IS NULL AND t.company_id = $1
+       GROUP BY s.name ORDER BY total DESC`,
+      params,
+    );
     return rows;
   },
 
   async salesByPayment(companyId) {
     const { clause, params } = this._company(companyId);
-    let sqlText = `SELECT COALESCE(NULLIF(forma_pagamento,''), 'No informado') AS metodo,
-        COUNT(id) AS qtd, COALESCE(SUM(valor_total),0) AS total
-      FROM tasks
-      WHERE deleted_at IS NULL${clause}
-      GROUP BY forma_pagamento ORDER BY total DESC`;
-    const { rows } = await db.query(sqlText, params);
+    const { rows } = await db.query(
+      `SELECT COALESCE(NULLIF(forma_pagamento,''), 'Nao informado') AS metodo,
+          COUNT(id) AS qtd, COALESCE(SUM(valor_total),0) AS total
+       FROM tasks
+       WHERE deleted_at IS NULL${clause}
+       GROUP BY forma_pagamento ORDER BY total DESC`,
+      params,
+    );
     return rows;
   },
 
   async recentSales(companyId, limit = 6) {
+    const scope = requireCompanyId(companyId, "consultar vendas recentes");
     const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 6, 1), 50);
-    const companyClause = companyId ? " AND t.company_id = $2" : "";
-    const p = companyId ? [safeLimit, companyId] : [safeLimit];
-    let sqlText = `SELECT t.id, t.title, t.cliente, t.valor_total, t.forma_pagamento,
-        t.status_pagamento, t.created_at, s.name AS seller_name
-      FROM tasks t
-      LEFT JOIN sellers s ON s.id = t.seller_id
-      WHERE t.deleted_at IS NULL${companyClause}
-      ORDER BY t.created_at DESC LIMIT $1`;
-    const { rows } = await db.query(sqlText, p);
+    const { rows } = await db.query(
+      `SELECT t.id, t.title, t.cliente, t.valor_total, t.forma_pagamento,
+          t.status_pagamento, t.created_at, s.name AS seller_name
+       FROM tasks t
+       LEFT JOIN sellers s ON s.id = t.seller_id
+       WHERE t.deleted_at IS NULL AND t.company_id = $2
+       ORDER BY t.created_at DESC LIMIT $1`,
+      [safeLimit, scope],
+    );
     return rows;
   },
 
   async selfServiceSummary(companyId) {
-    const { clause, params } = this._company(companyId);
-    let sclause = clause.replace("company_id", "t.company_id");
-    const autoParams = [...params, ...params];
+    const scope = requireCompanyId(companyId, "consultar autoatendimento");
     const ordersRes = await db.query(
-      `SELECT COUNT(id) AS total FROM tasks t WHERE t.source = 'autoatendimento' AND t.deleted_at IS NULL${sclause}`,
-      params.length ? params : [],
+      `SELECT COUNT(id) AS total FROM tasks t
+        WHERE t.source = 'autoatendimento' AND t.deleted_at IS NULL AND t.company_id = $1`,
+      [scope],
     );
-    let pays = [];
-    if (params.length) {
-      const payRes = await db.query(
-        `SELECT status, COUNT(id) AS total FROM payment_receipts WHERE company_id = $1 GROUP BY status`,
-        [companyId],
-      );
-      pays = payRes.rows;
-    } else {
-      const payRes = await db.query(
-        `SELECT status, COUNT(id) AS total FROM payment_receipts GROUP BY status`,
-      );
-      pays = payRes.rows;
-    }
+    const payRes = await db.query(
+      `SELECT status, COUNT(id) AS total FROM payment_receipts
+        WHERE company_id = $1 GROUP BY status`,
+      [scope],
+    );
     return {
       totalOrders: parseInt(ordersRes.rows[0]?.total || 0, 10),
-      receipts: pays.map((r) => ({ status: r.status, total: parseInt(r.total, 10) })),
+      receipts: payRes.rows.map((row) => ({
+        status: row.status,
+        total: parseInt(row.total, 10),
+      })),
     };
   },
 };

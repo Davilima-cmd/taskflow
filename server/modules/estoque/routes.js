@@ -2,53 +2,55 @@ const { Router } = require("express");
 const controller = require("./controller");
 const {
   requireAuth,
+  requireCompany,
   requirePermission,
 } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
-router.get(
-  "/produtos",
-  requirePermission("estoque.produto.visualizar"),
-  (req, res) => controller.listProdutos(req, res),
-);
-router.post(
-  "/produtos",
-  requirePermission("estoque.produto.criar"),
-  (req, res) => controller.createProduto(req, res),
-);
-router.put(
-  "/produtos/:id",
-  requirePermission("estoque.produto.editar"),
-  (req, res) => controller.updateProduto(req, res),
-);
-router.delete(
-  "/produtos/:id",
-  requirePermission("estoque.produto.remover"),
-  (req, res) => controller.deleteProduto(req, res),
-);
+const canViewProduct = requirePermission("estoque.produto.visualizar");
+const canCreateProduct = requirePermission("estoque.produto.criar");
+const canEditProduct = requirePermission("estoque.produto.editar");
+const canRemoveProduct = requirePermission("estoque.produto.remover");
+const canViewWarehouse = requirePermission("estoque.armazem.visualizar");
+const canCreateWarehouse = requirePermission("estoque.armazem.criar");
+const canViewBalance = requirePermission("estoque.saldo.visualizar");
+const canMove = requirePermission("estoque.movimento.criar");
 
-router.get(
-  "/armazens",
-  requirePermission("estoque.armazem.visualizar"),
-  (req, res) => controller.listArmazens(req, res),
+// Rotas fixas antes das dinâmicas (:id)
+router.get("/produtos", canViewProduct, (req, res) => controller.listProdutos(req, res));
+router.get("/abaixo-minimo", canViewProduct, (req, res) =>
+  controller.listAbaixoMinimo(req, res),
 );
-router.post(
-  "/armazens",
-  requirePermission("estoque.armazem.criar"),
-  (req, res) => controller.createArmazem(req, res),
+router.get("/sugestao-compra", canViewProduct, (req, res) =>
+  controller.sugestaoCompra(req, res),
+);
+router.post("/produtos", canCreateProduct, (req, res) =>
+  controller.createProduto(req, res),
+);
+router.put("/produtos/:id", canEditProduct, (req, res) =>
+  controller.updateProduto(req, res),
+);
+router.delete("/produtos/:id", canRemoveProduct, (req, res) =>
+  controller.deleteProduto(req, res),
 );
 
-router.get(
-  "/saldos",
-  requirePermission("estoque.saldo.visualizar"),
-  (req, res) => controller.listSaldos(req, res),
+router.get("/armazens", canViewWarehouse, (req, res) =>
+  controller.listArmazens(req, res),
 );
-router.post(
-  "/movimentos",
-  requirePermission("estoque.movimento.criar"),
-  (req, res) => controller.registrarMovimento(req, res),
+router.post("/armazens", canCreateWarehouse, (req, res) =>
+  controller.createArmazem(req, res),
+);
+
+router.get("/saldos", canViewBalance, (req, res) => controller.listSaldos(req, res));
+router.get("/movimentos", canViewBalance, (req, res) =>
+  controller.listMovimentos(req, res),
+);
+router.post("/movimentos", canMove, (req, res) =>
+  controller.registrarMovimento(req, res),
 );
 
 module.exports = router;
+

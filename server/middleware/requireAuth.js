@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config/env");
+const { isGlobalAdmin, resolveCompanyId, tenantError } = require("../utils/tenant");
 
 const JWT_SECRET = config.jwt.secret;
 
@@ -101,8 +102,42 @@ function requirePermission(permission) {
   };
 }
 
+/**
+ * Garante contexto de empresa (multi-tenant) nas rotas de negócio.
+ *
+ * Motivo: o padrão antigo dos repositories era `if (companyId) { filtra por
+ * company_id }`. Quando o usuário não tinha empresa vinculada, o filtro era
+ * simplesmente omitido e a consulta devolvia dados de TODAS as empresas.
+ * Este middleware fecha essa brecha na entrada da API: sem empresa vinculada e
+ * sem ser ADMIN global, a requisição é negada antes de tocar o banco.
+ */
+function requireCompany(req, res, next) {
+  const user = req.user;
+  if (!user) {
+    return res.status(401).json({ error: "Usuário não autenticado." });
+  }
+
+  const companyId = resolveCompanyId(user);
+  if (companyId) {
+    req.companyId = companyId;
+    return next();
+  }
+
+  if (isGlobalAdmin(user)) {
+    // Admin global (operador da plataforma) pode operar sem empresa vinculada.
+    req.companyId = null;
+    return next();
+  }
+
+  const error = tenantError(
+    "Usuário sem empresa vinculada. Solicite a um administrador o vínculo do usuário a uma empresa.",
+  );
+  return res.status(error.statusCode).json({ error: error.message });
+}
+
 module.exports = {
   requireAuth,
+  requireCompany,
   requireRole,
   requirePermission,
 };

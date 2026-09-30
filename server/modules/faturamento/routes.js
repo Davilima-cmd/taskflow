@@ -2,11 +2,13 @@ const { Router } = require("express");
 const controller = require("./controller");
 const {
   requireAuth,
+  requireCompany,
   requirePermission,
 } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
 router.get("/", requirePermission("faturamento.visualizar"), (req, res) =>
   controller.list(req, res),

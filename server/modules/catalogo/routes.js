@@ -5,10 +5,11 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const controller = require("./controller");
 const validator = require("./validator");
-const { requireAuth } = require("../../middleware/requireAuth");
+const { requireAuth, requireCompany } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {

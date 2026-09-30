@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const crypto = require("node:crypto");
 const rateLimit = require("../../middleware/rateLimiter");
 const controller = require("./controller");
-const { requireAuth } = require("../../middleware/requireAuth");
+const { requireAuth, requireCompany } = require("../../middleware/requireAuth");
 
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
@@ -83,6 +83,7 @@ publicRouter.post("/self-order/payment", publicLimiter, upload.single("image"), 
 // ?? Rutas do Operador (autenticadas)
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 router.get("/", (req, res) => controller.index(req, res));
 router.get("/summary", (req, res) => controller.summary(req, res));
 router.post("/:id/mark-paid", (req, res) => controller.markPaid(req, res));

@@ -1,18 +1,16 @@
 const db = require("../../db");
+const { requireCompanyId } = require("../../utils/tenant");
 
 // ?????????????????????????????????????????????????????????????????????????
-// ?? M?DULO FINANCEIRO ? Capa de Acceso a Datos
+// ?? MODULO FINANCEIRO ? Contas a pagar/receber (sempre por empresa)
+// Isolamento: fail-closed. Nenhuma leitura/escrita sem company_id.
 // ?????????????????????????????????????????????????????????????????????????
 const FinanceiroRepository = {
-  _whereCompany(companyId) {
-    if (!companyId) return { clause: "", params: [] };
-    const params = [companyId];
-    return { clause: " AND company_id = $1", params };
-  },
-
   async list({ companyId, kind, status, limit = 500, from = null, to = null }) {
-    const params = [];
-    let sqlText = "SELECT * FROM financial_records WHERE deleted_at IS NULL";
+    const scope = requireCompanyId(companyId, "listar lancamentos financeiros");
+    const params = [scope];
+    let sqlText =
+      "SELECT * FROM financial_records WHERE deleted_at IS NULL AND company_id = $1";
     if (kind) {
       params.push(kind);
       sqlText += ` AND type = $${params.length}`;
@@ -20,10 +18,6 @@ const FinanceiroRepository = {
     if (status) {
       params.push(status);
       sqlText += ` AND status = $${params.length}`;
-    }
-    if (companyId) {
-      params.push(companyId);
-      sqlText += ` AND company_id = $${params.length}`;
     }
     if (from) {
       params.push(from);
@@ -39,30 +33,25 @@ const FinanceiroRepository = {
   },
 
   async find(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "SELECT * FROM financial_records WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "consultar lancamento financeiro");
+    const { rows } = await db.query(
+      "SELECT * FROM financial_records WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL",
+      [id, scope],
+    );
     return rows[0] || null;
   },
 
   async findByReference(referenceType, referenceId, companyId) {
-    const params = [referenceType, referenceId];
-    let sqlText =
-      "SELECT * FROM financial_records WHERE reference_type = $1 AND reference_id = $2 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $3";
-    }
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "consultar titulo por origem");
+    const { rows } = await db.query(
+      "SELECT * FROM financial_records WHERE reference_type = $1 AND reference_id = $2 AND company_id = $3 AND deleted_at IS NULL",
+      [referenceType, referenceId, scope],
+    );
     return rows[0] || null;
   },
 
   async create(data) {
+    const scope = requireCompanyId(data.company_id, "criar lancamento financeiro");
     const { rows } = await db.query(
       `INSERT INTO financial_records (
         type, amount, status, description, payment_method, task_id,
@@ -81,13 +70,14 @@ const FinanceiroRepository = {
         data.reference_type,
         data.reference_id,
         data.paid_at,
-        data.company_id,
+        scope,
       ],
     );
     return rows[0];
   },
 
   async update(id, data) {
+    const scope = requireCompanyId(data.company_id, "atualizar lancamento financeiro");
     const fields = [
       "type",
       "amount",
@@ -109,36 +99,27 @@ const FinanceiroRepository = {
         sets.push(`${field} = $${params.length}`);
       }
     });
-    if (!sets.length) return this.find(id, data.company_id);
-    params.push(id);
-    let sqlText = `UPDATE financial_records SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length}`;
-    if (data.company_id) {
-      params.push(data.company_id);
-      sqlText += ` AND company_id = $${params.length}`;
-    }
-    const { rows } = await db.query(sqlText, params);
-    return rows.length ? rows[0] : this.find(id, data.company_id);
+    if (!sets.length) return this.find(id, scope);
+    params.push(id, scope);
+    const { rows } = await db.query(
+      `UPDATE financial_records SET ${sets.join(", ")}, updated_at = GETDATE()
+        WHERE id = $${params.length - 1} AND company_id = $${params.length}`,
+      params,
+    );
+    return rows.length ? rows[0] : this.find(id, scope);
   },
 
   async softDelete(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "UPDATE financial_records SET deleted_at = GETDATE() WHERE id = $1";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rowCount } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "remover lancamento financeiro");
+    const { rowCount } = await db.query(
+      "UPDATE financial_records SET deleted_at = GETDATE() WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL",
+      [id, scope],
+    );
     return rowCount > 0;
   },
 
   async summary({ companyId }) {
-    const params = [];
-    let where = "WHERE deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      where += " AND company_id = $1";
-    }
+    const scope = requireCompanyId(companyId, "resumir financeiro");
     const { rows } = await db.query(
       `SELECT
         COALESCE(SUM(CASE WHEN type = 'RECEITA' THEN amount ELSE 0 END), 0) AS total_receivable,
@@ -147,8 +128,9 @@ const FinanceiroRepository = {
         COALESCE(SUM(CASE WHEN type = 'DESPESA' AND COALESCE(status,'') = 'PENDENTE' THEN amount ELSE 0 END), 0) AS payable_pending,
         COALESCE(SUM(CASE WHEN status = 'ATRASADO' THEN amount ELSE 0 END), 0) AS overdue,
         COUNT(id) AS total
-      FROM financial_records ${where}`,
-      params,
+      FROM financial_records
+      WHERE deleted_at IS NULL AND company_id = $1`,
+      [scope],
     );
     const s = rows[0] || {};
     return {

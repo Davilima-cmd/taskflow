@@ -1,11 +1,15 @@
 const express = require('express');
 const FornecedorController = require('./controller');
-const { requireAuth, requireRole } = require('../../../middleware/auth');
+const {
+  requireAuth,
+  requireCompany,
+} = require('../../../middleware/requireAuth');
 
 const router = express.Router();
 
-// All routes require authentication
+// All routes require authentication + company context (multi-tenant)
 router.use(requireAuth);
+router.use(requireCompany);
 
 /**
  * POST /api/integracao/fornecedor

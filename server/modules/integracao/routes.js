@@ -3,12 +3,14 @@ const controller = require("./controller");
 const FornecedorController = require("./fornecedor/controller");
 const {
   requireAuth,
+  requireCompany,
   requirePermission,
   requireRole,
 } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
 const adminOrManager = requireRole(["ADMIN", "GERENTE"]);
 

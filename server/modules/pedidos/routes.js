@@ -1,10 +1,11 @@
 const { Router } = require("express");
 const controller = require("./controller");
 const validator = require("./validator");
-const { requireAuth } = require("../../middleware/requireAuth");
+const { requireAuth, requireCompany } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
 // ??? Quadro Kanban de pedidos
 router.get("/board", (req, res) => controller.board(req, res));

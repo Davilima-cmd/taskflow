@@ -1,10 +1,11 @@
 const { Router } = require("express");
 const controller = require("./controller");
 const validator = require("./validator");
-const { requireAuth, requireRole } = require("../../middleware/requireAuth");
+const { requireAuth, requireCompany, requireRole } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
 const adminOnly = requireRole(["ADMIN"]);
 

@@ -1,23 +1,24 @@
 const db = require("../../db");
+const { requireCompanyId } = require("../../utils/tenant");
 
 // ?????????????????????????????????????????????????????????????????????????
-// ?? M?DULO USUARIOS ? Auth & Perfiles
+// ?? MODULO USUARIOS ? Auth & perfis (sempre por empresa)
+// Isolamento: fail-closed. Sem company_id a operacao e recusada.
 // ?????????????????????????????????????????????????????????????????????????
 const UsuariosRepository = {
   async list(companyId) {
-    const params = [];
-    let sqlText = `SELECT id, name, email, color,
+    const scope = requireCompanyId(companyId, "listar usuarios");
+    const { rows } = await db.query(
+      `SELECT id, name, email, color,
         COALESCE(is_admin, 0) AS is_admin,
         COALESCE(role, CASE WHEN COALESCE(is_admin,0) = 1 THEN 'ADMIN' ELSE 'VENDEDOR' END) AS role,
         COALESCE(is_suspended, 0) AS is_suspended, limit_date, company_id,
         phone, avatar_url, created_at, updated_at
-      FROM users WHERE deleted_at IS NULL`;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $1";
-    }
-    sqlText += " ORDER BY name ASC";
-    const { rows } = await db.query(sqlText, params);
+      FROM users
+      WHERE deleted_at IS NULL AND company_id = $1
+      ORDER BY name ASC`,
+      [scope],
+    );
     return rows;
   },
 
@@ -30,18 +31,16 @@ const UsuariosRepository = {
   },
 
   async find(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "SELECT * FROM users WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "consultar usuario");
+    const { rows } = await db.query(
+      "SELECT * FROM users WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL",
+      [id, scope],
+    );
     return rows[0] || null;
   },
 
   async create(data, passwordHash) {
+    const scope = requireCompanyId(data.company_id, "criar usuario");
     const { rows } = await db.query(
       `INSERT INTO users (name, email, password_hash, color, role, is_admin, limit_date, company_id, phone)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, name, email, role, is_admin, company_id`,
@@ -53,7 +52,7 @@ const UsuariosRepository = {
         data.role || "VENDEDOR",
         data.role === "ADMIN" ? 1 : 0,
         data.limit_date || "2999-12-31",
-        data.company_id,
+        scope,
         data.phone || "",
       ],
     );
@@ -61,54 +60,52 @@ const UsuariosRepository = {
   },
 
   async update(id, data, passwordHash) {
+    const scope = requireCompanyId(data.company_id, "atualizar usuario");
     const sets = [];
     const params = [];
     if (passwordHash) {
       params.push(passwordHash);
       sets.push(`password_hash = $${params.length}`);
     }
-    ["name", "email", "role", "is_admin", "limit_date", "phone", "color", "avatar_url"].forEach((field) => {
-      if (data[field] !== undefined) {
-        params.push(data[field]);
-        sets.push(`${field} = $${params.length}`);
-      }
-    });
-    if (!sets.length) return this.find(id, data.company_id);
-    params.push(id);
-    let sqlText = `UPDATE users SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length}`;
-    if (data.company_id) {
-      params.push(data.company_id);
-      sqlText += ` AND company_id = $${params.length}`;
-    }
-    await db.query(sqlText, params);
-    return this.find(id, data.company_id);
+    ["name", "email", "role", "is_admin", "limit_date", "phone", "color", "avatar_url"].forEach(
+      (field) => {
+        if (data[field] !== undefined) {
+          params.push(data[field]);
+          sets.push(`${field} = $${params.length}`);
+        }
+      },
+    );
+    if (!sets.length) return this.find(id, scope);
+    params.push(id, scope);
+    await db.query(
+      `UPDATE users SET ${sets.join(", ")}, updated_at = GETDATE()
+        WHERE id = $${params.length - 1} AND company_id = $${params.length}`,
+      params,
+    );
+    return this.find(id, scope);
   },
 
   async toggleSuspended(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "UPDATE users SET is_suspended = (CASE WHEN COALESCE(is_suspended,0) = 1 THEN 0 ELSE 1 END), updated_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
+    const scope = requireCompanyId(companyId, "alterar status do usuario");
     const { rows } = await db.query(
-      sqlText + " RETURNING id, is_suspended, updated_at",
-      params,
+      `UPDATE users
+          SET is_suspended = (CASE WHEN COALESCE(is_suspended,0) = 1 THEN 0 ELSE 1 END),
+              updated_at = GETDATE()
+        WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL
+        RETURNING id, is_suspended, updated_at`,
+      [id, scope],
     );
     return rows[0] || null;
   },
 
   async softDelete(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "UPDATE users SET deleted_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    sqlText += " RETURNING id";
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "remover usuario");
+    const { rows } = await db.query(
+      `UPDATE users SET deleted_at = GETDATE(), updated_at = GETDATE()
+        WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL
+        RETURNING id`,
+      [id, scope],
+    );
     return rows.length > 0;
   },
 };

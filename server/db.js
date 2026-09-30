@@ -204,18 +204,73 @@ function normalizeRow(row) {
   return out;
 }
 
-async function query(text, params = []) {
-  const pool = await getPool();
-  const sqlText = translateSql(text);
-  const request = pool.request();
+/**
+ * Vincula parâmetros ao request do mssql.
+ * - Array  -> placeholders posicionais ($1, $2, ...) traduzidos para @p1, @p2, ...
+ * - Objeto -> parâmetros nomeados (@nome, @company_id, ...) usados diretamente no SQL
+ */
+function bindParams(request, params) {
+  if (Array.isArray(params)) {
+    params.forEach((value, index) => {
+      request.input(`p${index + 1}`, value === undefined ? null : value);
+    });
+    return;
+  }
+  if (params && typeof params === "object") {
+    Object.entries(params).forEach(([name, value]) => {
+      request.input(name, value === undefined ? null : value);
+    });
+  }
+}
 
-  (params || []).forEach((value, index) => {
-    request.input(`p${index + 1}`, value === undefined ? null : value);
-  });
+function isNamedParamSet(params) {
+  return Boolean(params) && !Array.isArray(params) && typeof params === "object";
+}
 
+async function runRequest(request, text, params) {
+  // SQL com parâmetros nomeados já é T-SQL válido: não passa pelo tradutor.
+  const sqlText = isNamedParamSet(params) ? String(text || "") : translateSql(text);
+  bindParams(request, params);
   const result = await request.query(sqlText);
   const rows = (result.recordset || []).map(normalizeRow);
   return { rows, rowCount: rows.length, recordset: result.recordset };
+}
+
+async function query(text, params = []) {
+  const pool = await getPool();
+  return runRequest(pool.request(), text, params);
+}
+
+/**
+ * Executa várias operações dentro de UMA transação (atômico ou nada).
+ * O callback recebe { query } com a MESMA API de db.query.
+ *
+ * Ex.: await transaction(async ({ query }) => { await query(...); await query(...); });
+ */
+async function transaction(work) {
+  if (typeof work !== "function") {
+    throw new Error("transaction(work) exige uma função de trabalho.");
+  }
+  const pool = await getPool();
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    const scopedQuery = async (text, params = []) =>
+      runRequest(new sql.Request(tx), text, params);
+    const result = await work({ query: scopedQuery, tx });
+    await tx.commit();
+    return result;
+  } catch (err) {
+    try {
+      await tx.rollback();
+    } catch (rollbackError) {
+      console.error(
+        "Falha ao reverter transação:",
+        rollbackError && rollbackError.message,
+      );
+    }
+    throw err;
+  }
 }
 
 async function exec(ddl) {
@@ -321,11 +376,30 @@ async function applyMigrations() {
     await ensureColumn("sellers", "deleted_at", `DATETIME NULL`);
     await ensureColumn("companies", "deleted_at", `DATETIME NULL`);
 
+    // ?? MODULO ESTOQUE: rastreabilidade completa do movimento ?????
+    await ensureColumn("movimentos_estoque", "quantidade_anterior", `DECIMAL(18,2) NULL`);
+    await ensureColumn("movimentos_estoque", "quantidade_posterior", `DECIMAL(18,2) NULL`);
+    await ensureColumn("movimentos_estoque", "reservado_anterior", `DECIMAL(18,2) NULL`);
+    await ensureColumn("movimentos_estoque", "reservado_posterior", `DECIMAL(18,2) NULL`);
+    await ensureColumn("movimentos_estoque", "usuario_id", `INT NULL`);
+    await ensureColumn("movimentos_estoque", "observacao", `NVARCHAR(MAX) NULL`);
+    await ensureColumn("movimentos_estoque", "armazem_destino_id", `INT NULL`);
+
     console.log("? Migraciones de seguridad y m?dulos ERP aplicadas.");
   } catch (err) {
     console.warn("?? Nota de migraci?n:", err.message);
   }
 }
+async function ensureIndex(indexName, ddl) {
+  const result = await query(
+    `SELECT 1 AS found FROM sys.indexes WHERE name = $1`,
+    [indexName],
+  );
+  if (result.rows.length === 0) {
+    await exec(ddl);
+  }
+}
+
 async function createTable(name, bodySql) {
   const exists = await tableExists(name);
   if (exists) {
@@ -809,6 +883,102 @@ const initDb = async () => {
       )`,
     );
 
+    // ------------------------------------------------------------------
+    // MODULO INTEGRACAO - base polimorfica (grupos) + especializacoes
+    // ------------------------------------------------------------------
+    await createTable(
+      "grupos",
+      `CREATE TABLE grupos (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        tipo VARCHAR(50) NOT NULL,
+        nome VARCHAR(255) NOT NULL,
+        company_id INT NOT NULL,
+        created_at DATETIME DEFAULT GETDATE(),
+        updated_at DATETIME DEFAULT GETDATE(),
+        deleted_at DATETIME NULL,
+        CONSTRAINT FK_grupos_company FOREIGN KEY (company_id) REFERENCES companies(id)
+      )`,
+    );
+    await ensureIndex(
+      "uq_grupos_nome_company_tipo",
+      `CREATE UNIQUE INDEX uq_grupos_nome_company_tipo ON grupos(nome, company_id, tipo) WHERE deleted_at IS NULL`,
+    );
+    await ensureIndex(
+      "idx_grupos_company_tipo_deleted",
+      `CREATE INDEX idx_grupos_company_tipo_deleted ON grupos(company_id, tipo, deleted_at)`,
+    );
+
+    await createTable(
+      "grupo_fornecedor",
+      `CREATE TABLE grupo_fornecedor (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        grupo_id INT NOT NULL,
+        cnpj VARCHAR(20) NULL,
+        contato_principal VARCHAR(255) NULL,
+        categoria VARCHAR(100) NULL,
+        created_at DATETIME DEFAULT GETDATE(),
+        updated_at DATETIME DEFAULT GETDATE(),
+        CONSTRAINT FK_grupo_fornecedor_grupo FOREIGN KEY (grupo_id) REFERENCES grupos(id) ON DELETE CASCADE
+      )`,
+    );
+    await ensureIndex(
+      "idx_grupo_fornecedor_cnpj",
+      `CREATE INDEX idx_grupo_fornecedor_cnpj ON grupo_fornecedor(cnpj)`,
+    );
+
+    // ------------------------------------------------------------------
+    // MODULO AUDITORIA - trilha imutavel de acoes criticas
+    // ------------------------------------------------------------------
+    await createTable(
+      "audit_logs",
+      `CREATE TABLE audit_logs (
+        id BIGINT IDENTITY(1,1) PRIMARY KEY,
+        company_id INT NULL,
+        user_id INT NULL,
+        user_name VARCHAR(255) NULL,
+        action VARCHAR(50) NOT NULL,
+        entity VARCHAR(120) NOT NULL,
+        entity_id VARCHAR(100) NULL,
+        module VARCHAR(60) NULL,
+        old_values NVARCHAR(MAX) NULL,
+        new_values NVARCHAR(MAX) NULL,
+        ip VARCHAR(64) NULL,
+        user_agent NVARCHAR(400) NULL,
+        correlation_id VARCHAR(64) NULL,
+        created_at DATETIME DEFAULT GETDATE()
+      )`,
+    );
+    await ensureIndex(
+      "idx_audit_logs_company_created",
+      `CREATE INDEX idx_audit_logs_company_created ON audit_logs(company_id, created_at DESC)`,
+    );
+    await ensureIndex(
+      "idx_audit_logs_entity",
+      `CREATE INDEX idx_audit_logs_entity ON audit_logs(entity, entity_id)`,
+    );
+    await ensureIndex(
+      "idx_audit_logs_user",
+      `CREATE INDEX idx_audit_logs_user ON audit_logs(user_id, created_at DESC)`,
+    );
+
+    // ------------------------------------------------------------------
+    // MODULO NOTIFICACOES - leitura/dispensa por usuario
+    // ------------------------------------------------------------------
+    await createTable(
+      "notification_ack",
+      `CREATE TABLE notification_ack (
+        id INT IDENTITY(1,1) PRIMARY KEY,
+        company_id INT NOT NULL,
+        user_id INT NOT NULL,
+        notification_key VARCHAR(200) NOT NULL,
+        read_at DATETIME DEFAULT GETDATE()
+      )`,
+    );
+    await ensureIndex(
+      "uq_notification_ack",
+      `CREATE UNIQUE INDEX uq_notification_ack ON notification_ack(company_id, user_id, notification_key)`,
+    );
+
     // ?? Migraciones AL FINAL: todas las tablas del ERP ya existen
     await applyMigrations();
 
@@ -859,6 +1029,7 @@ module.exports = {
   sql,
   query,
   exec,
+  transaction,
   initDb,
   closeDb,
   translateSql,

@@ -1,9 +1,10 @@
 const { Router } = require("express");
 const controller = require("./controller");
-const { requireAuth } = require("../../middleware/requireAuth");
+const { requireAuth, requireCompany } = require("../../middleware/requireAuth");
 
 const router = Router();
 router.use(requireAuth);
+router.use(requireCompany);
 
 router.get("/products", (req, res) => controller.products(req, res));
 router.get("/customers", (req, res) => controller.customers(req, res));

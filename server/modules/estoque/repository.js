@@ -1,17 +1,36 @@
 const db = require("../../db");
+const { requireCompanyId } = require("../../utils/tenant");
+const {
+  computeAvailable,
+  applyMovement,
+  domainError,
+  TIPOS_VALIDOS,
+} = require("./domain");
+
+/**
+ * Repositório de estoque.
+ *
+ * - Toda consulta exige `company_id` (fail-closed, isolamento multi-tenant).
+ * - `available_quantity` é SEMPRE derivado de `quantity - reserved_quantity`
+ *   (regra central em `domain.computeAvailable`); a coluna em `saldos_estoque`
+ *   é apenas cache denormalizado mantido pela mesma função.
+ * - Movimento de estoque e saldo são gravados NA MESMA TRANSAÇÃO: não existe
+ *   movimento sem reflexo no saldo, nem saldo alterado sem rastro.
+ */
+
+const PRODUTO_SELECT = `SELECT p.*,
+    COALESCE(s.quantity, 0) AS quantity,
+    COALESCE(s.reserved_quantity, 0) AS reserved_quantity,
+    (COALESCE(s.quantity, 0) - COALESCE(s.reserved_quantity, 0)) AS available_quantity,
+    COALESCE(p.estoque_minimo, 0) AS min_stock
+  FROM products p
+  LEFT JOIN saldos_estoque s ON s.product_id = p.id AND s.deleted_at IS NULL`;
 
 const EstoqueRepository = {
   async listProdutos(companyId, filters = {}) {
-    const params = [];
-    let sqlText = `SELECT p.*, COALESCE(s.quantity, 0) AS quantity, COALESCE(s.reserved_quantity, 0) AS reserved_quantity, COALESCE(s.available_quantity, 0) AS available_quantity
-      FROM products p
-      LEFT JOIN saldos_estoque s ON s.product_id = p.id AND s.deleted_at IS NULL
-      WHERE p.deleted_at IS NULL`;
-
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND p.company_id = $1";
-    }
+    const scope = requireCompanyId(companyId, "listar produtos de estoque");
+    const params = [scope];
+    let sqlText = `${PRODUTO_SELECT} WHERE p.deleted_at IS NULL AND p.company_id = $1`;
 
     if (filters.search) {
       const term = `%${String(filters.search).trim()}%`;
@@ -25,20 +44,16 @@ const EstoqueRepository = {
   },
 
   async findProdutoById(id, companyId) {
-    const params = [id];
-    let sqlText = `SELECT p.*, COALESCE(s.quantity, 0) AS quantity, COALESCE(s.reserved_quantity, 0) AS reserved_quantity, COALESCE(s.available_quantity, 0) AS available_quantity
-      FROM products p
-      LEFT JOIN saldos_estoque s ON s.product_id = p.id AND s.deleted_at IS NULL
-      WHERE p.id = $1 AND p.deleted_at IS NULL`;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND p.company_id = $2";
-    }
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "consultar produto de estoque");
+    const { rows } = await db.query(
+      `${PRODUTO_SELECT} WHERE p.id = $1 AND p.deleted_at IS NULL AND p.company_id = $2`,
+      [id, scope],
+    );
     return rows[0] || null;
   },
 
   async createProduto(data) {
+    const companyId = requireCompanyId(data.company_id, "criar produto");
     const { rows } = await db.query(
       `INSERT INTO products (name, description, price, category, image_url, company_id, sku, unidade, preco_custo, preco_venda, estoque_minimo, status, observacoes)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
@@ -46,9 +61,9 @@ const EstoqueRepository = {
         String(data.name || data.nome || "").trim(),
         data.description || data.observacoes || "",
         Number(data.price || data.preco_venda || 0),
-        data.category || data.status || "Geral",
+        data.category || "Geral",
         data.image_url || null,
-        data.company_id ?? null,
+        companyId,
         data.sku || data.codigo || null,
         data.unidade || "UN",
         Number(data.preco_custo || 0),
@@ -62,6 +77,7 @@ const EstoqueRepository = {
   },
 
   async updateProduto(id, companyId, data) {
+    const scope = requireCompanyId(companyId, "atualizar produto");
     const fields = [
       "name",
       "description",
@@ -85,46 +101,40 @@ const EstoqueRepository = {
       }
     });
 
-    if (!sets.length) return this.findProdutoById(id, companyId);
-    params.push(id);
-    let sqlText = `UPDATE products SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length}`;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += ` AND company_id = $${params.length}`;
-    }
-    await db.query(sqlText, params);
-    return this.findProdutoById(id, companyId);
+    if (!sets.length) return this.findProdutoById(id, scope);
+    params.push(id, scope);
+    await db.query(
+      `UPDATE products SET ${sets.join(", ")}, updated_at = GETDATE()
+        WHERE id = $${params.length - 1} AND company_id = $${params.length}`,
+      params,
+    );
+    return this.findProdutoById(id, scope);
   },
 
   async softDeleteProduto(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "UPDATE products SET deleted_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rowCount } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "remover produto");
+    const { rowCount } = await db.query(
+      "UPDATE products SET deleted_at = GETDATE(), updated_at = GETDATE() WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL",
+      [id, scope],
+    );
     return rowCount > 0;
   },
 
   async listArmazens(companyId) {
-    const params = [];
-    let sqlText = "SELECT * FROM armazens WHERE deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $1";
-    }
-    sqlText += " ORDER BY nome ASC";
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "listar depósitos");
+    const { rows } = await db.query(
+      "SELECT * FROM armazens WHERE deleted_at IS NULL AND company_id = $1 ORDER BY nome ASC",
+      [scope],
+    );
     return rows;
   },
 
   async createArmazem(data) {
+    const companyId = requireCompanyId(data.company_id, "criar depósito");
     const { rows } = await db.query(
       "INSERT INTO armazens (company_id, nome, endereco, observacoes, status, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,GETDATE(),GETDATE()) RETURNING *",
       [
-        data.company_id ?? null,
+        companyId,
         data.nome,
         data.endereco ?? null,
         data.observacoes ?? null,
@@ -134,41 +144,310 @@ const EstoqueRepository = {
     return rows[0];
   },
 
+  /** Saldo físico/reservado/disponível por produto (disponível derivado). */
   async listSaldos(companyId, filters = {}) {
-    const params = [];
-    let sqlText = "SELECT * FROM saldos_estoque WHERE deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $1";
-    }
+    const scope = requireCompanyId(companyId, "listar saldos de estoque");
+    const params = [scope];
+    let sqlText = `SELECT s.*, p.name AS product_name,
+        (COALESCE(s.quantity, 0) - COALESCE(s.reserved_quantity, 0)) AS available_quantity
+      FROM saldos_estoque s
+      LEFT JOIN products p ON p.id = s.product_id
+      WHERE s.deleted_at IS NULL AND s.company_id = $1`;
+
     if (filters.produto_id) {
       params.push(Number(filters.produto_id));
-      sqlText += ` AND product_id = $${params.length}`;
+      sqlText += ` AND s.product_id = $${params.length}`;
     }
-    sqlText += " ORDER BY product_id ASC";
+    if (filters.armazem_id) {
+      params.push(Number(filters.armazem_id));
+      sqlText += ` AND s.armazem_id = $${params.length}`;
+    }
+
+    sqlText += " ORDER BY s.product_id ASC";
     const { rows } = await db.query(sqlText, params);
     return rows;
   },
 
+  async listMovimentos(companyId, filters = {}) {
+    const scope = requireCompanyId(companyId, "listar movimentos de estoque");
+    const limit = Math.min(Math.max(Number.parseInt(filters.limit, 10) || 100, 1), 500);
+    const params = [scope];
+    let sqlText = `SELECT TOP (${limit}) m.*, p.name AS product_name, a.nome AS armazem_nome
+      FROM movimentos_estoque m
+      LEFT JOIN products p ON p.id = m.product_id
+      LEFT JOIN armazens a ON a.id = m.armazem_id
+      WHERE m.company_id = $1`;
+
+    if (filters.produto_id) {
+      params.push(Number(filters.produto_id));
+      sqlText += ` AND m.product_id = $${params.length}`;
+    }
+    if (filters.tipo) {
+      params.push(String(filters.tipo).trim().toLowerCase());
+      sqlText += ` AND m.tipo = $${params.length}`;
+    }
+
+    sqlText += " ORDER BY m.created_at DESC, m.id DESC";
+    const { rows } = await db.query(sqlText, params);
+    return rows;
+  },
+  /**
+   * Registra movimento de estoque e atualiza o saldo NA MESMA TRANSAÇÃO.
+   * Transferência gera dois lançamentos (saída no depósito origem, entrada no
+   * destino) mantendo o total da empresa inalterado.
+   */
   async createMovimentoEstoque(data) {
+    const companyId = requireCompanyId(data.company_id, "registrar movimento de estoque");
+    const tipo = String(data.tipo || "").trim().toLowerCase();
+    if (!TIPOS_VALIDOS.includes(tipo)) {
+      throw domainError(
+        `Tipo de movimento inválido: '${data.tipo}'. Tipos aceitos: ${TIPOS_VALIDOS.join(", ")}.`,
+      );
+    }
+
+    const produtoId = Number(data.produto_id);
+    const armazemId = Number(data.armazem_id);
+    if (!produtoId || !armazemId) {
+      throw domainError("Produto e depósito de origem são obrigatórios.");
+    }
+    const armazemDestinoId = Number(data.armazem_destino_id || 0) || null;
+    if (tipo === "transferencia" && !armazemDestinoId) {
+      throw domainError("Transferência exige o depósito de destino.");
+    }
+    if (tipo === "transferencia" && armazemDestinoId === armazemId) {
+      throw domainError("Depósito de destino deve ser diferente do depósito de origem.");
+    }
+
+    const quantidade = Number(data.quantidade);
+    const baseMovimento = {
+      company_id: companyId,
+      product_id: produtoId,
+      armazem_id: armazemId,
+      armazem_destino_id: armazemDestinoId,
+      tipo,
+      custo_unitario: Number(data.custo_unitario || 0),
+      origem_tipo: data.origem_tipo || "manual",
+      origem_id: data.origem_id ?? null,
+      documento_id: data.documento_id ?? null,
+      usuario_id: data.usuario_id ?? null,
+      observacao: data.observacao ?? null,
+      data: data.data || new Date().toISOString(),
+    };
+
+    return db.transaction(async ({ query }) => {
+      const produtoRes = await query(
+        `SELECT id, name, COALESCE(estoque_minimo, 0) AS estoque_minimo
+           FROM products WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL`,
+        [produtoId, companyId],
+      );
+      if (!produtoRes.rows.length) {
+        throw domainError("Produto não encontrado nesta empresa.");
+      }
+      const produto = produtoRes.rows[0];
+
+      const saldoOrigem = await this._loadSaldo(query, companyId, produtoId, armazemId);
+      const saldoOrigemAtual = {
+        quantity: saldoOrigem ? saldoOrigem.quantity : 0,
+        reserved_quantity: saldoOrigem ? saldoOrigem.reserved_quantity : 0,
+      };
+      const tipoEfeitoOrigem = tipo === "transferencia" ? "saida" : tipo;
+      const proximoOrigem = applyMovement({
+        tipo: tipoEfeitoOrigem,
+        quantidade,
+        ...saldoOrigemAtual,
+      });
+
+      const movimento = await this._insertMovimento(query, {
+        ...baseMovimento,
+        quantidade: tipo === "transferencia" ? -Math.abs(quantidade) : quantidade,
+        quantidade_anterior: Number(saldoOrigemAtual.quantity),
+        quantidade_posterior: proximoOrigem.quantity,
+        reservado_anterior: Number(saldoOrigemAtual.reserved_quantity),
+        reservado_posterior: proximoOrigem.reserved_quantity,
+      });
+
+      await this._saveSaldo(query, {
+        companyId,
+        produtoId,
+        armazemId,
+        saldoAtual: saldoOrigem,
+        proximo: proximoOrigem,
+        minStock: produto.estoque_minimo,
+      });
+
+      let saldoDestinoProximo = null;
+      if (tipo === "transferencia") {
+        const saldoDestino = await this._loadSaldo(
+          query,
+          companyId,
+          produtoId,
+          armazemDestinoId,
+        );
+        const saldoDestinoAtual = {
+          quantity: saldoDestino ? saldoDestino.quantity : 0,
+          reserved_quantity: saldoDestino ? saldoDestino.reserved_quantity : 0,
+        };
+        saldoDestinoProximo = applyMovement({
+          tipo: "entrada",
+          quantidade: Math.abs(quantidade),
+          ...saldoDestinoAtual,
+        });
+        await this._insertMovimento(query, {
+          ...baseMovimento,
+          armazem_id: armazemDestinoId,
+          armazem_destino_id: null,
+          quantidade: Math.abs(quantidade),
+          quantidade_anterior: Number(saldoDestinoAtual.quantity),
+          quantidade_posterior: saldoDestinoProximo.quantity,
+          reservado_anterior: Number(saldoDestinoAtual.reserved_quantity),
+          reservado_posterior: saldoDestinoProximo.reserved_quantity,
+        });
+        await this._saveSaldo(query, {
+          companyId,
+          produtoId,
+          armazemId: armazemDestinoId,
+          saldoAtual: saldoDestino,
+          proximo: saldoDestinoProximo,
+          minStock: produto.estoque_minimo,
+        });
+      }
+
+      return {
+        movimento: {
+          id: movimento.rows[0]?.id ?? null,
+          tipo,
+          quantidade,
+        },
+        saldo: proximoOrigem,
+        saldo_destino: saldoDestinoProximo,
+        produto: { id: produto.id, name: produto.name },
+      };
+    });
+  },
+
+  /**
+   * Produtos com disponível abaixo do estoque mínimo.
+   * Fonte única usada por notificações, sugestão de compra e IA.
+   */
+  async listAbaixoMinimo(companyId) {
+    const scope = requireCompanyId(companyId, "consultar estoque mínimo");
     const { rows } = await db.query(
-      `INSERT INTO movimentos_estoque (company_id, product_id, armazem_id, tipo, quantidade, custo_unitario, origem_tipo, origem_id, documento_id, data, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,GETDATE()) RETURNING *`,
+      `SELECT TOP (200) p.id, p.name,
+              COALESCE(p.estoque_minimo, 0) AS estoque_minimo,
+              (COALESCE(s.quantity, 0) - COALESCE(s.reserved_quantity, 0)) AS disponivel
+       FROM products p
+       LEFT JOIN saldos_estoque s ON s.product_id = p.id AND s.deleted_at IS NULL
+       WHERE p.deleted_at IS NULL
+         AND p.company_id = $1
+         AND COALESCE(p.estoque_minimo, 0) > 0
+         AND (COALESCE(s.quantity, 0) - COALESCE(s.reserved_quantity, 0)) < COALESCE(p.estoque_minimo, 0)
+       ORDER BY (COALESCE(s.quantity, 0) - COALESCE(s.reserved_quantity, 0)) ASC`,
+      [scope],
+    );
+    return rows;
+  },
+
+  /** Saldo, mínimo, custo e consumo do período — base da sugestão de compra. */
+  async listConsumoParaCompra(companyId, dias = 30) {
+    const scope = requireCompanyId(companyId, "analisar consumo para compra");
+    const janela = Math.min(Math.max(Number.parseInt(dias, 10) || 30, 1), 365);
+    const { rows } = await db.query(
+      `SELECT p.id, p.name,
+              COALESCE(p.estoque_minimo, 0) AS estoque_minimo,
+              COALESCE(p.preco_custo, 0) AS preco_custo,
+              (COALESCE(s.quantity, 0) - COALESCE(s.reserved_quantity, 0)) AS disponivel,
+              COALESCE((
+                SELECT SUM(oi.quantity)
+                  FROM order_items oi
+                  JOIN tasks t ON t.id = oi.task_id
+                 WHERE oi.product_id = p.id
+                   AND t.deleted_at IS NULL
+                   AND t.company_id = p.company_id
+                   AND t.created_at >= DATEADD(day, -$2, GETDATE())
+              ), 0) AS consumo_periodo
+       FROM products p
+       LEFT JOIN saldos_estoque s ON s.product_id = p.id AND s.deleted_at IS NULL
+       WHERE p.deleted_at IS NULL AND p.company_id = $1
+       ORDER BY p.name ASC`,
+      [scope, janela],
+    );
+    return { janela_dias: janela, itens: rows };
+  },
+
+  /** Saldo atual de um produto em um depósito (ou null se nunca movimentado). */
+  async _loadSaldo(scopedQuery, companyId, produtoId, armazemId) {
+    const { rows } = await scopedQuery(
+      `SELECT TOP (1) * FROM saldos_estoque
+        WHERE company_id = $1 AND product_id = $2 AND armazem_id = $3 AND deleted_at IS NULL
+        ORDER BY id DESC`,
+      [companyId, produtoId, armazemId],
+    );
+    return rows[0] || null;
+  },
+
+  async _saveSaldo(scopedQuery, { companyId, produtoId, armazemId, saldoAtual, proximo, minStock = 0 }) {
+    if (saldoAtual && saldoAtual.id) {
+      await scopedQuery(
+        `UPDATE saldos_estoque
+            SET quantity = $1, reserved_quantity = $2, available_quantity = $3,
+                updated_at = GETDATE()
+          WHERE id = $4 AND company_id = $5`,
+        [
+          proximo.quantity,
+          proximo.reserved_quantity,
+          proximo.available_quantity,
+          saldoAtual.id,
+          companyId,
+        ],
+      );
+      return;
+    }
+    await scopedQuery(
+      `INSERT INTO saldos_estoque
+        (company_id, product_id, armazem_id, quantity, reserved_quantity, available_quantity, min_stock, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,GETDATE(),GETDATE())`,
       [
-        data.company_id ?? null,
-        Number(data.produto_id),
-        Number(data.armazem_id),
-        data.tipo || "entrada",
-        Number(data.quantidade || 0),
-        Number(data.custo_unitario || 0),
-        data.origem_tipo || "manual",
-        data.origem_id ?? null,
-        data.documento_id ?? null,
-        data.data || new Date().toISOString(),
+        companyId,
+        produtoId,
+        armazemId,
+        proximo.quantity,
+        proximo.reserved_quantity,
+        proximo.available_quantity,
+        minStock,
       ],
     );
-    return rows[0];
+  },
+
+  _insertMovimento(scopedQuery, movimento) {
+    return scopedQuery(
+      `INSERT INTO movimentos_estoque
+        (company_id, product_id, armazem_id, armazem_destino_id, tipo, quantidade,
+         quantidade_anterior, quantidade_posterior, reservado_anterior, reservado_posterior,
+         custo_unitario, origem_tipo, origem_id, documento_id, usuario_id, observacao, data, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,GETDATE())
+       RETURNING id, created_at`,
+      [
+        movimento.company_id,
+        movimento.product_id,
+        movimento.armazem_id,
+        movimento.armazem_destino_id ?? null,
+        movimento.tipo,
+        movimento.quantidade,
+        movimento.quantidade_anterior,
+        movimento.quantidade_posterior,
+        movimento.reservado_anterior,
+        movimento.reservado_posterior,
+        movimento.custo_unitario ?? 0,
+        movimento.origem_tipo || "manual",
+        movimento.origem_id ?? null,
+        movimento.documento_id ?? null,
+        movimento.usuario_id ?? null,
+        movimento.observacao ?? null,
+        movimento.data || new Date().toISOString(),
+      ],
+    );
   },
 };
 
 module.exports = EstoqueRepository;
+module.exports.PRODUTO_SELECT = PRODUTO_SELECT;

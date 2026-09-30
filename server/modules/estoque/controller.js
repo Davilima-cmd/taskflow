@@ -94,6 +94,39 @@ class EstoqueController {
         .json({ error: error.message || "Erro ao registrar movimento." });
     }
   }
+  async listMovimentos(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.listMovimentos(req.user, req.query || {}),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao listar movimentos." });
+    }
+  }
+
+  async listAbaixoMinimo(req, res) {
+    try {
+      return res.json(await EstoqueService.listAbaixoMinimo(req.user));
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao listar produtos abaixo do mínimo." });
+    }
+  }
+
+  async sugestaoCompra(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.sugestaoCompra(req.user, req.query || {}),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao gerar sugestão de compra." });
+    }
+  }
 }
 
 module.exports = new EstoqueController();

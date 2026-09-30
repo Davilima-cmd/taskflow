@@ -30,6 +30,18 @@ module.exports = {
   },
 
   /**
+   * Aprovação por CATEGORIA (não por valor).
+   * Ex.: fornecedor de categoria CRÍTICO só pode ser criado/alterado por GERENTE+.
+   * Estrutura: { entidade: { CATEGORIA: roleMinima } }
+   */
+  CATEGORY_APPROVALS: {
+    fornecedor: {
+      'CRÍTICO': 'GERENTE',
+      'CRITICO': 'GERENTE',
+    },
+  },
+
+  /**
    * Role Hierarchy
    * Número maior = privilégio maior
    */

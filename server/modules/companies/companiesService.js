@@ -3,11 +3,22 @@ const companiesRepository = require('./companiesRepository');
 class CompaniesService {
   // 📋 Buscar todas as empresas (Filtra por empresa do usuário se não for Admin global)
   async getAllCompanies(user) {
+    // Isolamento multi-tenant: usuário com empresa só vê a própria empresa.
     if (user && !user.is_admin && user.company_id) {
       const company = await companiesRepository.findById(user.company_id);
       return company ? [company] : [];
     }
-    return await companiesRepository.findAll();
+
+    // Admin global (operador da plataforma) é o único autorizado a listar todas.
+    if (user && (user.is_admin || String(user.role || "").toUpperCase() === "ADMIN")) {
+      return await companiesRepository.findAll();
+    }
+
+    const error = new Error(
+      "Usuário sem empresa vinculada. Solicite a um administrador o vínculo do usuário a uma empresa.",
+    );
+    error.statusCode = 403;
+    throw error;
   }
 
   // 🔍 Buscar empresa por ID com checagem de permissão
