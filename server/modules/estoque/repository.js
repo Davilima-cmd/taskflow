@@ -374,6 +374,19 @@ const EstoqueRepository = {
     return { janela_dias: janela, itens: rows };
   },
 
+  /** Saldo atual de um produto em um depósito (ou null se nunca movimentado).
+   * Usa UPDLOCK, ROWLOCK para garantir que a leitura do saldo bloqueie outras
+   * tentativas de modificação até o fim da transação.
+   */
+  async _loadSaldo(scopedQuery, companyId, produtoId, armazemId) {
+    const { rows } = await scopedQuery(
+      `SELECT TOP (1) * FROM saldos_estoque WITH (UPDLOCK, ROWLOCK)
+         WHERE company_id = $1 AND product_id = $2 AND armazem_id = $3 AND deleted_at IS NULL
+         ORDER BY id DESC`,
+      [companyId, produtoId, armazemId],
+    );
+    return rows[0] || null;
+  },
   /** Saldo atual de um produto em um depósito (ou null se nunca movimentado). */
   async _loadSaldo(scopedQuery, companyId, produtoId, armazemId) {
     const { rows } = await scopedQuery(
