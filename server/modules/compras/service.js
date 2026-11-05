@@ -1,4 +1,7 @@
 const ComprasRepository = require("./repository");
+const CompraStateMachine = require("./stateMachine");
+const ApprovalService = require("../infraestrutura/approval/service");
+const EventBus = require("../_events");
 
 function normalizeCompraPayload(payload = {}) {
   return {
@@ -8,12 +11,10 @@ function normalizeCompraPayload(payload = {}) {
       payload.valor_total ?? payload.amount ?? payload.total ?? 0,
     ),
     status:
-      String(payload.status || "PENDENTE")
+      String(payload.status || "DRAFT")
         .trim()
-        .toUpperCase() || "PENDENTE",
+        .toUpperCase() || "DRAFT",
     data_pedido: payload.data_pedido || payload.data || null,
-    data_recebimento:
-      payload.data_recebimento || payload.data_recebimento || null,
     observacoes: payload.observacoes
       ? String(payload.observacoes).trim()
       : payload.observacao
@@ -72,17 +73,51 @@ const ComprasService = {
       });
     }
 
-    return ComprasRepository.create({
+    const companyId = user.company_id || null;
+
+    // Verifica se requer aprovação com base no valor
+    const requiresApproval = await ApprovalService.checkRequired(
+      "solicitacao_compra",
+      data.valor_total,
+      user && user.role,
+      companyId,
+    );
+
+    let status = data.status || "DRAFT";
+    if (requiresApproval) {
+      status = "PENDING_APPROVAL";
+    } else if (status === "DRAFT") {
+      // Sem exigência de alçada: compra já nasce liberada para virar pedido.
+      status = "APPROVED";
+    }
+
+    const compra = await ComprasRepository.create({
       ...data,
-      company_id: user.company_id || null,
+      company_id: companyId,
+      status,
     });
+
+    if (requiresApproval) {
+      const approvers = await ApprovalService.getApprovers(
+        "solicitacao_compra",
+        data.valor_total,
+        companyId,
+      );
+      EventBus.emit("compra_aguardando_aprovacao", {
+        compra_id: compra.id,
+        valor_total: data.valor_total,
+        company_id: companyId,
+        approvers: (approvers || []).map((a) => ({ id: a.id, name: a.name, email: a.email })),
+        solicitante_id: user.id,
+      });
+    }
+
+    return compra;
   },
 
   async update(user, id, payload = {}) {
-    const current = await ComprasRepository.findById(
-      id,
-      user.company_id || null,
-    );
+    const companyId = user.company_id || null;
+    const current = await ComprasRepository.findById(id, companyId);
     if (!current) {
       throw Object.assign(new Error("Compra não encontrada."), {
         statusCode: 404,
@@ -94,7 +129,62 @@ const ComprasService = {
       ...normalizeCompraPayload({ ...current, ...payload }),
     };
 
-    return ComprasRepository.update(id, user.company_id || null, next);
+    // Se status mudou, usa state machine para validar transição
+    if (payload.status && String(payload.status).toUpperCase() !== String(current.status).toUpperCase()) {
+      await CompraStateMachine.transicionar(
+        current,
+        payload.status,
+        user.id,
+        companyId,
+      );
+      return ComprasRepository.findById(id, companyId);
+    }
+
+    return ComprasRepository.update(id, companyId, next);
+  },
+
+  async approve(user, id) {
+    const companyId = user.company_id || null;
+    const current = await ComprasRepository.findById(id, companyId);
+    if (!current) {
+      throw Object.assign(new Error("Compra não encontrada."), {
+        statusCode: 404,
+      });
+    }
+
+    if (current.status !== "PENDING_APPROVAL") {
+      throw Object.assign(new Error("Compra não está aguardando aprovação."), {
+        statusCode: 400,
+      });
+    }
+
+    await CompraStateMachine.transicionar(current, "APPROVED", user.id, companyId);
+    return ComprasRepository.findById(id, companyId);
+  },
+
+  async reject(user, id, motivo) {
+    const companyId = user.company_id || null;
+    const current = await ComprasRepository.findById(id, companyId);
+    if (!current) {
+      throw Object.assign(new Error("Compra não encontrada."), {
+        statusCode: 404,
+      });
+    }
+
+    if (current.status !== "PENDING_APPROVAL") {
+      throw Object.assign(new Error("Compra não está aguardando aprovação."), {
+        statusCode: 400,
+      });
+    }
+
+    await CompraStateMachine.transicionar(current, "REJECTED", user.id, companyId);
+    EventBus.emit("compra_rejeitada", {
+      compra_id: id,
+      motivo: motivo || null,
+      rejeitado_por: user.id,
+      company_id: companyId,
+    });
+    return ComprasRepository.findById(id, companyId);
   },
 
   async remove(user, id) {
@@ -112,6 +202,30 @@ const ComprasService = {
 
   async summary(user) {
     return ComprasRepository.summary(user.company_id || null);
+  },
+
+  async receive(user, id) {
+    const companyId = user.company_id || null;
+    const current = await ComprasRepository.findById(id, companyId);
+    if (!current) {
+      throw Object.assign(new Error("Compra não encontrada."), {
+        statusCode: 404,
+      });
+    }
+
+    if (current.status !== "ORDERED") {
+      throw Object.assign(new Error("Compra não está aprovada/ordenada para recebimento."), {
+        statusCode: 400,
+      });
+    }
+
+    await CompraStateMachine.transicionar(current, "RECEIVED", user.id, companyId);
+    EventBus.emit("compra_recebida", {
+      compra_id: id,
+      company_id: companyId,
+      recebido_por: user.id,
+    });
+    return ComprasRepository.findById(id, companyId);
   },
 };
 

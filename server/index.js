@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 const http = require("node:http");
 const { Server } = require("socket.io");
 const path = require("node:path");
@@ -15,7 +16,9 @@ const { requireAuth } = require("./middleware/requireAuth");
 const { requestLogger, errorHandler } = require("./middleware/logger");
 const securityHeaders = require("./middleware/securityHeaders");
 const auditTrail = require("./middleware/auditTrail");
+const { registerEventListeners } = require("./modules/_eventListeners");
 const wsHub = require("./modules/_ws");
+const rateLimit = require("./middleware/rateLimiter");
 
 const authRoutes = require("./routes/auth");
 const companiesRoutes = require("./modules/companies/companiesRoutes");
@@ -67,8 +70,16 @@ const corsOptions = {
   },
   credentials: true,
 };
+
 app.use(cors(corsOptions));
+app.use(helmet());
 app.use(securityHeaders);
+
+// Rate limiting global para API
+app.use("/api", rateLimit(100, 60000)); // 100 req/min por IP
+
+// Rate limiting específico para rotas sensíveis (login, registro)
+const authRateLimit = rateLimit(5, 60000); // 5 req/min por IP
 
 const io = new Server(server, {
   cors: corsOptions,
@@ -76,8 +87,8 @@ const io = new Server(server, {
 });
 wsHub.setIo(io);
 
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ limit: "50mb", extended: true }));
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ limit: "10mb", extended: true }));
 
 app.use(requestLogger);
 // Trilha de auditoria HTTP (criação/edição/exclusão/cancelamento em toda a API)
@@ -233,6 +244,7 @@ const _onlyModule = require.main !== module;
 function startServer() {
   initDb()
     .then(() => {
+      registerEventListeners();
       const candidatePorts = [
         PORT,
         PORT + 1,

@@ -1,7 +1,11 @@
-# Semana 2: Módulo Integração (Fornecedor + Grupo Genérico)
+# Semana 2: Módulo Integração (Fornecedor + Grupo Genérico) — ✅ CONCLUÍDA
 
 ## Objetivo
 Implementar a camada genérica de Integração que suporta Fornecedores e Grupos polimórficos, preparando o terreno para futuros módulos de integração (Clientes, Transportadoras, etc).
+
+**Status:** ✅ Concluída (commit `61d587e`)
+**Testes:** 85 testes passando (12 cenários de fornecedor + 72 P0)
+**Build:** Frontend build passing
 
 ## Arquitetura
 
@@ -179,16 +183,19 @@ const tableDiscount = pricingEngine.getTableDiscount(fornecedor.categoria);
 
 - [x] Polimórfico grupos table with FK + indices
 - [x] Especialização grupo_fornecedor
-- [ ] CRUD operations working (isolation by company_id + soft delete)
-- [ ] Event emission on all state changes
-- [ ] Approval checks integrated
-- [ ] Pricing table lookups working
-- [ ] All tests passing (12+ test cases)
-- [ ] Client build passing
-- [ ] Merge to main
+- [x] CRUD operations working (isolation by company_id + soft delete)
+- [x] Event emission on all state changes
+- [x] Approval checks integrated
+- [x] Pricing table lookups working
+- [x] All tests passing (12+ test cases, 85 testes totais)
+- [x] Client build passing
+- [x] Merge to main (commit `61d587e`)
 
 ## Known Constraints
 
 - No file upload for FE (CNPJ validation only textual for now)
 - No WebSocket sync for fornecedor list (REST polling only, can add later)
 - Grupo polimorphism doesn't support custom fields per type yet (future: JSON column)
+
+---
+**Status: ✅ CONCLUÍDA** (Semana 2 finalizada - commit `61d587e`)

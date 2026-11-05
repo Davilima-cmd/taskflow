@@ -106,7 +106,7 @@ npm test
 cd client && npm run build
 ```
 
-Estado validado desta base: **23 testes passando / 0 falhas** e build do frontend
+Estado validado desta base: **85 testes passando / 0 falhas** e build do frontend
 concluído com sucesso. O aviso de chunk grande do `exceljs` é esperado e não falha
 o build.
 
@@ -146,7 +146,7 @@ telas legadas.
 | `/api/compras`                         | compras                                    |
 | `/api/faturamento`                     | faturamento                                |
 | `/api/chat`                            | histórico do chat (tempo real via Socket.IO) |
-| `/api/integracao`                      | integrações externas                       |
+| `/api/integracao`                      | integrações externas, fornecedores, grupos |
 | `/api/autoatendimento` + `/api/public` | autoatendimento / self-order               |
 
 ---
@@ -175,6 +175,4 @@ telas legadas.
   em revisão.
 - `server/database/**` contém scripts PostgreSQL legados, **desconectados** do boot
   e incompatíveis com o Azure SQL — não devem ser executados nem usados como schema.
-- `client/src/pages/Finance.jsx` e `Products.jsx` são arquivos órfãos (não roteados);
-  as telas ativas são `Financeiro.jsx` e `Catalogo.jsx`.
 - `client/src/components/UserHeader.css` não é importado por nenhuma tela.

@@ -1,6 +1,6 @@
 # P2 — Melhorias Arquiteturais (Médio Prazo)
 
-## Status: Iniciado
+## Status: P2.1 e P2.3 Concluídos | Demais Pendentes
 
 ---
 
@@ -214,11 +214,11 @@ app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 ## Ordem de Execução Recomendada
 
-1. **P2.1** (WebSocket cleanup) — já feito, commit pendente
-2. **P2.3** (API Contract) — já feito, incluso neste documento
+1. **P2.1** (WebSocket cleanup) — ✅ **CONCLUÍDO** (commit `aaf3dfd`)
+2. **P2.3** (API Contract) — ✅ **CONCLUÍDO** (documento API_CONTRACT.md)
 3. **P2.4** (Bundle optimization) — se usuário priorizar UX
 4. **P2.5** (Chat protocol doc) — clareza para frontend
-5. **P2.2** (Migrations) — consolidação, não urgente
+5. **P2.2** (Migrations) — ✅ **CONCLUÍDO** (migrations versionadas 001/002)
 6. **P2.6** (E2E tests) — confiança, não bloqueador
 7. **P2.7** (Helmet) — security hardening adicional
 8. **P2.8** (Request limits) — proteção DoS
@@ -227,7 +227,8 @@ app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
 ## Próximos Passos
 
-- [ ] Fazer commit de P2.1 (WebSocket cleanup)
+- [x] Fazer commit de P2.1 (WebSocket cleanup) — commit `aaf3dfd`
+- [x] Validar migrações versionadas (P2.2) — migrations 001/002 aplicadas
 - [ ] Validar com usuário: P2.4 é prioridade ou pode pular para P3?
-- [ ] Definir timeline para migrações versionadas (P2.2)
+- [ ] Iniciar P2.5 (Chat protocol doc) se necessário
 

@@ -1,4 +1,5 @@
 const db = require("../../db");
+const { requireCompanyId } = require("../../utils/tenant");
 
 // ?????????????????????????????????????????????????????????????????????????
 // ?? M?DULO PEDIDOS ? Capa de Acceso a Datos (Repositorio)
@@ -49,20 +50,18 @@ const PedidosRepository = {
   },
 
   async findTask(id, companyId) {
-    const params = [id];
-    let sqlText = `
+    const scope = requireCompanyId(companyId, "consultar tarefa");
+    const { rows } = await db.query(
+      `
       SELECT t.*, u.name AS assignee_name, s.name AS seller_name, c.name AS customer_name
       FROM tasks t
       LEFT JOIN users u ON u.id = t.assignee_id
       LEFT JOIN sellers s ON s.id = t.seller_id
       LEFT JOIN customers c ON c.id = t.customer_id
-      WHERE t.id = $1 AND t.deleted_at IS NULL
-    `;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND t.company_id = $2";
-    }
-    const { rows } = await db.query(sqlText, params);
+      WHERE t.id = $1 AND t.deleted_at IS NULL AND t.company_id = $2
+    `,
+      [id, scope],
+    );
     return rows[0] || null;
   },
 
@@ -106,7 +105,8 @@ const PedidosRepository = {
     return rows[0];
   },
 
-  async updateTask(id, data) {
+  async updateTask(id, companyId, data) {
+    const scope = requireCompanyId(companyId, "atualizar tarefa");
     const sets = [];
     const params = [];
     const fields = [
@@ -139,42 +139,33 @@ const PedidosRepository = {
         sets.push(`${field} = $${params.length}`);
       }
     });
-    if (!sets.length) return this.findTask(id, data.company_id);
-    params.push(id);
-    let sqlText = `UPDATE tasks SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length}`;
-    if (data.company_id) {
-      params.push(data.company_id);
-      sqlText += ` AND company_id = $${params.length}`;
-    }
+    if (!sets.length) return this.findTask(id, scope);
+    params.push(id, scope);
+    let sqlText = `UPDATE tasks SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length - 1} AND company_id = $${params.length}`;
     await db.query(sqlText, params);
-    return this.findTask(id, data.company_id);
+    return this.findTask(id, scope);
   },
 
   async deleteTask(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "UPDATE tasks SET deleted_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rowCount } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "remover tarefa");
+    const { rowCount } = await db.query(
+      "UPDATE tasks SET deleted_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL AND company_id = $2",
+      [id, scope],
+    );
     return rowCount > 0;
   },
 
   async moveTask(id, columnId, companyId) {
-    const params = [columnId, id];
-    let sqlText =
-      "UPDATE tasks SET column_id = $1, updated_at = GETDATE() WHERE id = $2";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $3";
-    }
-    await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "mover tarefa");
+    await db.query(
+      "UPDATE tasks SET column_id = $1, updated_at = GETDATE() WHERE id = $2 AND company_id = $3",
+      [columnId, id, scope],
+    );
   },
 
   async listAll(companyId, { limit = 500, status = null, search = null } = {}) {
-    const params = [];
+    const scope = requireCompanyId(companyId, "listar pedidos");
+    const params = [scope];
     let sqlText = `
       SELECT t.*, u.name AS assignee_name, s.name AS seller_name, c.name AS customer_name, col.name AS column_name
       FROM tasks t
@@ -182,12 +173,8 @@ const PedidosRepository = {
       LEFT JOIN sellers s ON s.id = t.seller_id
       LEFT JOIN customers c ON c.id = t.customer_id
       LEFT JOIN [columns] col ON col.id = t.column_id
-      WHERE t.deleted_at IS NULL
+      WHERE t.deleted_at IS NULL AND t.company_id = $1
     `;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += ` AND t.company_id = $${params.length}`;
-    }
     if (status) {
       params.push(`%${status}%`);
       sqlText += ` AND (LOWER(t.status_pagamento) LIKE LOWER($${params.length}) OR LOWER(col.name) LIKE LOWER($${params.length}))`;
@@ -202,22 +189,20 @@ const PedidosRepository = {
   },
 
   async itemsForTask(taskId, companyId = null) {
-    const params = [taskId];
-    let sqlText = "SELECT oi.* FROM order_items oi";
-    if (companyId) {
-      sqlText += " INNER JOIN tasks t ON t.id = oi.task_id";
-    }
-    sqlText += " WHERE oi.task_id = $1";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND t.company_id = $2";
-    }
-    sqlText += " ORDER BY oi.id ASC";
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "consultar itens do pedido");
+    const params = [taskId, scope];
+    const { rows } = await db.query(
+      `SELECT oi.* FROM order_items oi
+       INNER JOIN tasks t ON t.id = oi.task_id
+       WHERE oi.task_id = $1 AND t.company_id = $2
+       ORDER BY oi.id ASC`,
+      params,
+    );
     return rows;
   },
 
   async insertOrderItems(taskId, items, companyId) {
+    const scope = requireCompanyId(companyId, "inserir itens do pedido");
     const safeItems = Array.isArray(items) ? items : [];
     for (const item of safeItems) {
       const qty = Math.max(parseInt(item.quantity || "1", 10), 1);
@@ -232,15 +217,16 @@ const PedidosRepository = {
           qty,
           price,
           Math.round(qty * price * 100) / 100,
-          companyId,
+          scope,
         ],
       );
     }
   },
 
   async replaceOrderItems(taskId, items, companyId) {
+    const scope = requireCompanyId(companyId, "substituir itens do pedido");
     await db.query("DELETE FROM order_items WHERE task_id = $1", [taskId]);
-    await this.insertOrderItems(taskId, items, companyId);
+    await this.insertOrderItems(taskId, items, scope);
   },
 
   async deleteOrderItems(taskId) {
@@ -255,42 +241,41 @@ const PedidosRepository = {
   },
 
   async activitiesForTask(taskId, companyId = null) {
-    const params = [taskId];
-    let sqlText = `
+    const scope = requireCompanyId(companyId, "consultar atividades do pedido");
+    const params = [taskId, scope];
+    const { rows } = await db.query(
+      `
       SELECT ta.*, u.name AS user_name, u.color AS user_color
       FROM task_activities ta
       LEFT JOIN users u ON u.id = ta.user_id
       LEFT JOIN tasks t ON t.id = ta.task_id
-      WHERE ta.task_id = $1
-    `;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND t.company_id = $2";
-    }
-    sqlText += " ORDER BY ta.created_at DESC";
-    const { rows } = await db.query(sqlText, params);
+      WHERE ta.task_id = $1 AND t.company_id = $2
+      ORDER BY ta.created_at DESC
+    `,
+      params,
+    );
     return rows;
   },
 
   async findSubtask(subtaskId, companyId = null) {
-    const params = [subtaskId];
-    let sqlText = `
+    const scope = requireCompanyId(companyId, "consultar subtarefa");
+    const params = [subtaskId, scope];
+    const { rows } = await db.query(
+      `
       SELECT s.*, t.company_id AS task_company_id
       FROM subtasks s
       INNER JOIN tasks t ON t.id = s.task_id
-      WHERE s.id = $1 AND t.deleted_at IS NULL
-    `;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND t.company_id = $2";
-    }
-    const { rows } = await db.query(sqlText, params);
+      WHERE s.id = $1 AND t.deleted_at IS NULL AND t.company_id = $2
+    `,
+      params,
+    );
     return rows[0] || null;
   },
 
   async createSubtask(taskId, title, position, companyId = null) {
-    const task = await this.findTask(taskId, companyId);
-    if (companyId && !task) {
+    const scope = requireCompanyId(companyId, "criar subtarefa");
+    const task = await this.findTask(taskId, scope);
+    if (!task) {
       throw Object.assign(new Error("Subtarefa não encontrada."), {
         statusCode: 404,
       });
@@ -303,39 +288,34 @@ const PedidosRepository = {
   },
 
   async toggleSubtask(subtaskId, isCompleted, companyId = null) {
-    const params = [isCompleted ? 1 : 0, subtaskId];
-    let sqlText = "UPDATE subtasks SET is_completed = $1 WHERE id = $2";
-    if (companyId) {
-      sqlText +=
-        " AND task_id IN (SELECT id FROM tasks WHERE deleted_at IS NULL AND company_id = $3)";
-      params.push(companyId);
-    }
-    sqlText += " RETURNING *";
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "alternar subtarefa");
+    const params = [isCompleted ? 1 : 0, subtaskId, scope];
+    const { rows } = await db.query(
+      `UPDATE subtasks SET is_completed = $1 WHERE id = $2
+       AND task_id IN (SELECT id FROM tasks WHERE deleted_at IS NULL AND company_id = $3)
+       RETURNING *`,
+      params,
+    );
     return rows[0] || null;
   },
 
   async deleteSubtask(subtaskId, companyId = null) {
-    const params = [subtaskId];
-    let sqlText = "DELETE FROM subtasks WHERE id = $1";
-    if (companyId) {
-      sqlText +=
-        " AND task_id IN (SELECT id FROM tasks WHERE deleted_at IS NULL AND company_id = $2)";
-      params.push(companyId);
-    }
-    const { rowCount } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "remover subtarefa");
+    const params = [subtaskId, scope];
+    const { rowCount } = await db.query(
+      `DELETE FROM subtasks WHERE id = $1
+       AND task_id IN (SELECT id FROM tasks WHERE deleted_at IS NULL AND company_id = $2)`,
+      params,
+    );
     return rowCount > 0;
   },
 
   async listProducts(companyId) {
-    const params = [];
-    let sqlText = "SELECT * FROM products WHERE deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $1";
-    }
-    sqlText += " ORDER BY name ASC";
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "listar produtos");
+    const { rows } = await db.query(
+      "SELECT * FROM products WHERE deleted_at IS NULL AND company_id = $1 ORDER BY name ASC",
+      [scope],
+    );
     return rows;
   },
 };

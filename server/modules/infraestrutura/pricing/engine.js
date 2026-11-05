@@ -2,6 +2,7 @@
  * Pricing Engine
  * Motor genérico de cálculo de preços (venda, compra, desconto)
  */
+const db = require("../../../db");
 
 class PricingEngine {
   /**

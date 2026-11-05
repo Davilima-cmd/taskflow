@@ -1,8 +1,8 @@
 # 📊 Resumo Executivo — Plano de Implementação ERP
 
 **Data:** 21/09/2026  
-**Tempo total estimado:** 12 semanas  
-**Status atual:** MVP Early Production (50% pronto)
+**Tempo total estimado:** 10 semanas restantes  
+**Status atual:** P0 Infrastructure + Integração + PDV Refactor concluídos (Rodadas 1-2)
 
 ---
 
@@ -22,15 +22,15 @@ Expandir o TaskFlow ERP de um sistema de **kanban + chat** para uma solução **
 
 | Módulo | Esforço | Risco | Status Esperado | Semanas |
 |--------|---------|-------|-----------------|---------|
-| **P0 Infrastructure** | 🟢 Baixo | 🟡 Médio | Foundação para todos | 1 |
-| Integração | 🟢 Baixo | 🟢 Baixo | 100% pronto | 1 |
+| **P0 Infrastructure** | 🟢 Baixo | 🟢 **FEITO** | ✅ 100% pronto | 0 (concluído) |
+| **Integração** | 🟢 Baixo | 🟢 **FEITO** | ✅ 100% pronto | 0 (concluído) |
 | Estoque | 🟡 Médio | 🔴 **Alto** | 80% (refator saldo) | 2 |
 | Compras | 🟡 Médio | 🟡 Médio | 60% (falta fiscal) | 2 |
 | Faturamento | 🔴 Alto | 🔴 Alto | 60% (falta fiscal) | 3 |
 | Financeiro | 🟢 Baixo | 🟢 Baixo | 90% pronto | 1 |
 | OMS/Logística | 🔴 Alto | 🟡 Médio | 0% novo | 3 |
 
-**Total:** ✅ **12 semanas (3 meses) com 1 dev full-time + code reviews**
+**Total:** ✅ **10 semanas restantes (2-3 meses) com 1 dev full-time + code reviews**
 
 ---
 
@@ -42,41 +42,46 @@ Expandir o TaskFlow ERP de um sistema de **kanban + chat** para uma solução **
 - **Impacto:** 2 semanas de refatoração, testes intensos
 - **Mitigação:** Feature flag (mantém ambos em paralelo 2 sprints)
 
-### 2️⃣ **PDV Acoplado Diretamente**
+### 2️⃣ **PDV Acoplado Diretamente** — ✅ **MITIGADO**
 - **Problema:** `require('../pedidos/service')` + `require('../financeiro/service')`
-- **Solução:** Converter para event-driven (PDV escuta eventos)
-- **Impacto:** 3-4 dias de refatoração
-- **Mitigação:** Refatorar na Semana 2, após P0 Infrastructure
+- **Solução:** ✅ Convertido para event-driven (PDV escuta eventos)
+- **Impacto:** 3-4 dias de refatoração — **CONCLUÍDO**
+- **Mitigação:** Refatorado na Semana 1, após P0 Infrastructure
 
-### 3️⃣ **Multi-tenant sem Foreign Key Explícita**
+### 3️⃣ **Multi-tenant sem Foreign Key Explícita** — ✅ **MITIGADO**
 - **Problema:** Tabelas dependem de filtro em queries, sem FK `company_id`
-- **Solução:** Adicionar FK em todas as tabelas (migração 004)
-- **Impacto:** 1 dia de migração + validação
-- **Mitigação:** Validar com testes automatizados post-migração
+- **Solução:** ✅ FK company_id NOT NULL aplicada em migration 001/002
+- **Impacto:** 1 dia de migração + validação — **CONCLUÍDO**
+- **Mitigação:** Validado com testes automatizados post-migração
 
 ---
 
 ## 💡 Estratégia de Implementação
 
-### **Fase 1 — Fundação (Semana 1)**
+### **Fase 1 — Fundação (Semana 1) — ✅ CONCLUÍDA**
 Criar camada de infraestrutura compartilhada que todos os módulos reutilizam:
-- **Motor de Aprovação** (solicitação → autorização hierárquica)
-- **Motor de Preços** (desconto, tabela, quantidade)
-- **Event Bus** (módulos comunicam via eventos, não direto)
-- **Migrações consolidadas** (remover `ALTER TABLE` ad-hoc)
+- **Motor de Aprovação** (config-driven) ✅
+- **Motor de Preços** (rules-based) ✅
+- **Event Bus** (pub/sub) ✅
+- **Migrações consolidadas** (remover `ALTER TABLE` ad-hoc) ✅
+- **PDV Refactor** (desacoplar via Event Bus) ✅
 
-**Bloqueador:** Sem isso, cada módulo reescreve mesma lógica.
+**Bloqueador:** ~~Sem isso, cada módulo reescreve mesma lógica.~~ **RESOLVIDO**
 
-### **Fase 2 — Operações (Semanas 2-5)**
+### **Fase 2 — Integração (Semana 2) — ✅ CONCLUÍDA**
+- Fornecedor (novo) ✅
+- Grupo (genérico polimórfico) ✅
+- Schema consolidado (migrations 001/002) ✅
+
+### **Fase 3 — Operações (Semanas 3-6) — PRÓXIMO**
 Implementar módulos principais em cadeia:
-1. Integração (clientes/fornecedores)
-2. Estoque (com event-sourcing)
-3. Compras (estado machine + alçada)
-4. Faturamento (estado machine + validação)
+1. **Estoque** (com event-sourcing) — Semana 3-4
+2. **Compras** (state machine + alçada) — Semana 4-5
+3. **Faturamento** (state machine + validação) — Semana 5-6
 
-### **Fase 3 — Fechamento (Semanas 6-12)**
-- Financeiro (contas a pagar/receber consumindo eventos)
-- OMS/Logística (roteirização, carga, monitor)
+### **Fase 4 — Fechamento (Semanas 7-10)**
+- Financeiro (contas a pagar/receber consumindo eventos) — Semana 7
+- OMS/Logística (roteirização, carga, monitor) — Semana 8-10
 - Documentação + testes E2E
 
 ---
@@ -123,19 +128,22 @@ Implementar módulos principais em cadeia:
 
 ## ✅ Critérios de Sucesso
 
-1. **Módulo Integração 100%** → Go/No-Go para Estoque
-2. **Estoque com event-sourcing validado** → Go/No-Go para Compras
-3. **Compras + Faturamento com estado machine** → Go/No-Go para Financeiro
-4. **Financeiro consumindo eventos** → Go/No-Go para OMS
-5. **OMS com 1 rota de teste** → MVP produção
+1. ✅ **P0 Infrastructure 100%** — Go/No-Go para Integração + Estoque
+2. ✅ **Módulo Integração 100%** — Go/No-Go para Estoque
+3. ⏳ **Estoque com event-sourcing validado** — Go/No-Go para Compras
+4. ⏳ **Compras + Faturamento com estado machine** — Go/No-Go para Financeiro
+5. ⏳ **Financeiro consumindo eventos** — Go/No-Go para OMS
+6. ⏳ **OMS com 1 rota de teste** — MVP produção
 
 **Velocidade esperada:**
-- Semana 1: P0 + Integração ✅
-- Semana 2: Estoque ✅
-- Semana 3-4: Compras + Faturamento ✅
-- Semana 5: Financeiro ✅
-- Semana 6-8: OMS (risco)
-- Semana 9-12: Testes, fiscal, otimização
+- Semana 1: P0 + PDV Refactor ✅
+- Semana 2: Integração ✅
+- Semana 3-4: Estoque ⏳
+- Semana 4-5: Compras ⏳
+- Semana 5-6: Faturamento ⏳
+- Semana 7: Financeiro ⏳
+- Semana 8-10: OMS (risco) ⏳
+- Semana 10-12: Testes, fiscal, otimização ⏳
 
 ---
 
@@ -143,11 +151,11 @@ Implementar módulos principais em cadeia:
 
 | Benefício | Impacto | Timeline |
 |-----------|---------|----------|
-| Reduzir entrada manual de pedidos | -60% tempo | Semana 4 |
-| Visibilidade de estoque real-time | -40% stockout | Semana 2 |
-| Automação de aprovações | -50% delays | Semana 1 |
-| Controle financeiro | -30% perdas | Semana 5 |
-| Rastreamento de logística | +40% satisfação | Semana 8 |
+| Reduzir entrada manual de pedidos | -60% tempo | Semana 6 |
+| Visibilidade de estoque real-time | -40% stockout | Semana 4 |
+| Automação de aprovações | -50% delays | ✅ Semana 1 |
+| Controle financeiro | -30% perdas | Semana 7 |
+| Rastreamento de logística | +40% satisfação | Semana 10 |
 
 **Investimento:** 1 dev + infra = ~$15-20k  
 **Retorno (anual):** ~$100-150k (economia + receita)  
@@ -155,39 +163,39 @@ Implementar módulos principais em cadeia:
 
 ---
 
-## 🚨 Go/No-Go — Semana 1 (P0 Infrastructure)
+## 🚨 Go/No-Go — Semana 3 (Início Estoque)
 
 **Critérios:**
-- [ ] Motor de Aprovação implementado + testado
-- [ ] Motor de Preços implementado + testado
-- [ ] Event Bus funcional com 1 exemplo
-- [ ] Migrações consolidadas (FK company_id)
-- [ ] Testes passando (0 regressões)
-- [ ] Code review aprovado
+- [x] Motor de Aprovação implementado + testado
+- [x] Motor de Preços implementado + testado
+- [x] Event Bus funcional com 1 exemplo
+- [x] Migrações consolidadas (FK company_id)
+- [x] Testes passando (0 regressões)
+- [x] Code review aprovado
+- [x] PDV desacoplado via eventos
+- [x] Módulo Integração (Fornecedor + Grupo) pronto
 
-**Se tudo passar:** ✅ Autorizar Semana 2 (Integração + Estoque)
-
-**Se falhar:** 🔴 Revisar arquitetura, não avançar
+**Se tudo passar:** ✅ **AUTORIZADO** — Iniciar Semana 3 (Estoque)
 
 ---
 
-## 📞 Próximas Ações (Esta Semana)
+## 📞 Próximas Ações (Próxima Semana)
 
-1. **Revisar documento** com team technical lead
-2. **Criar backlog** no GitHub (epics + stories)
-3. **Kickoff Semana 1** segunda-feira 9h
-4. **Daily standup** 10h (15 min)
-5. **Code review Friday** 16h (30 min)
+1. **Kickoff Semana 3** segunda-feira 9h — Iniciar Módulo Estoque
+2. **Daily standup** 10h (15 min)
+3. **Code review Friday** 16h (30 min)
+4. **Definir schema de estoque** (event-sourcing, armazém, movimentos)
 
 **Documentação completa:**
-- 📄 [PLANO_IMPLEMENTACAO_ERP.md](/C:/taskflow/PLANO_IMPLEMENTACAO_ERP.md) — Roadmap 12 semanas
-- 📄 [SEMANA_1_P0_INFRASTRUCTURE.md](/C:/taskflow/SEMANA_1_P0_INFRASTRUCTURE.md) — Detalhes semana 1
-- 📄 [API_CONTRACT.md](/C:/taskflow/API_CONTRACT.md) — Contrato de endpoints
-- 📄 [.github/copilot-instructions.md](/C:/taskflow/.github/copilot-instructions.md) — Convenções projeto
+- 📄 [PLANO_IMPLEMENTACAO_ERP.md](/C:/taskflow/PLANO_IMPLEMENTACAO_ERP.md) — Roadmap 10 semanas restantes
+- 📄 [SEMANA_1_P0_INFRASTRUCTURE.md](/C:/taskflow/SEMANA_1_P0_INFRASTRUCTURE.md) — Detalhes semana 1 (concluída)
+- 📄 [SEMANA_2_INTEGRACAO.md](/C:/taskflow/SEMANA_2_INTEGRACAO.md) — Semana 2 concluída
+- 📄 [API_CONTRACT.md](/C:/taskflow/API_CONTRACT.md) — Contrato de endpoints atualizado
+- 📄 [server/ARCHITECTURE.md](/C:/taskflow/server/ARCHITECTURE.md) — Arquitetura consolidada
 
 ---
 
-**Status: 🟢 READY TO GO**
+**Status: 🟢 READY FOR STOCK MODULE (Semana 3)**
 
 *Quaisquer dúvidas, chamar reunião de 30 min com team.*
 

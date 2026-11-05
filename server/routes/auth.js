@@ -3,6 +3,7 @@ const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const db = require("../db");
 const config = require("../config/env");
+const companiesRepository = require("../modules/companies/companiesRepository");
 const { requireAuth } = require("../middleware/requireAuth");
 const rateLimit = require("../middleware/rateLimiter");
 
@@ -124,14 +125,25 @@ router.post("/register", registerLimiter, async (req, res) => {
         .json({ error: "Já existe uma conta com esse e-mail." });
     }
 
+    // Vínculo automático de empresa: nunca aceito via request body.
+    // Só é possível resolver sem ambiguidade quando existe exatamente uma empresa ativa.
+    const companies = await companiesRepository.findAll();
+    if (companies.length !== 1) {
+      return res.status(409).json({
+        error:
+          "Não foi possível vincular automaticamente a uma empresa. Peça a um administrador para concluir seu cadastro.",
+      });
+    }
+    const companyId = companies[0].id;
+
     // Hash da senha
     const hashedPassword = await bcrypt.hash(password, 10);
     const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
-    const userRole = "USER";
+    const userRole = "VENDEDOR";
 
     const insertQuery = `
-      INSERT INTO users (name, email, password, color, role, company_id) 
-      VALUES ($1, $2, $3, $4, $5, $6) 
+      INSERT INTO users (name, email, password_hash, color, role, company_id, is_admin)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING id, company_id
     `;
 
@@ -141,7 +153,8 @@ router.post("/register", registerLimiter, async (req, res) => {
       hashedPassword,
       color,
       userRole,
-      null,
+      companyId,
+      false,
     ]);
     const newUser = result.rows[0];
     const userPayload = {

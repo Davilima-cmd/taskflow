@@ -1,8 +1,8 @@
 # 🏗️ Arquitetura ERP — Padrões e Componentes
 
-**Versão:** 2.0  
-**Data:** 30/09/2026  
-**Status:** Consolidação técnica (Rodada 2)
+**Versão:** 2.1  
+**Data:** 23/10/2026  
+**Status:** Consolidação técnica (Rodada 2) + Documentação sincronizada
 
 ---
 
@@ -414,4 +414,14 @@ Cada novo módulo deve:
 - `server/modules/infraestrutura/pricing/` — Motor de Preços
 - `server/modules/_events.js` — Event Bus
 - `server/modules/_migrations.js` — Migrações versionadas
+
+---
+
+## 📝 Notas da Versão 2.1
+
+- Sincronização de toda documentação `.md` do projeto (README, PLANO, P2_ROADMAP, API_CONTRACT, SEMANA_1, SEMANA_2, RESUMO_EXECUTIVO, SESSION_SUMMARY)
+- Test counts atualizados (23→85 testes)
+- Status de implementação alinhado: P0 Infrastructure ✅, Integração ✅, PDV Refactor ✅
+- Riscos mitigados: Multi-tenant FK, PDV coupling, Schema fragmentado
+- Timeline ajustada: 12→10 semanas restantes
 

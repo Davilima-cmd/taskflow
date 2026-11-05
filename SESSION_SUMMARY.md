@@ -327,11 +327,16 @@ const categoryDiscounts = {
 
 ---
 
-## Lições Aprendidas
+## Documentação Atualizada (Esta Sessão)
 
-1. **Mock repositories** em testes economizam setup de DB
-2. **Event-driven** simplifica testes (não precisa chamar service real)
-3. **Soft delete** sempre melhor que hard delete (auditoria, recuperação)
-4. **Polimórfico + especialização** é pattern poderoso (reutilizável, escalável)
-5. **Approval service configurável** > hardcoded rules
+Após esta sessão, todos os arquivos `.md` do projeto foram revisados e corrigidos para refletir o estado atual real:
+
+- **README.md**: Test count 23→85, removido referência a arquivos órfãos, rota `/api/integracao` atualizada
+- **PLANO_IMPLEMENTACAO_ERP.md**: Status P0+Integração=concluído, timeline 12→10 semanas, riscos mitigados
+- **P2_ROADMAP.md**: P2.1/P2.2/P2.3 marcados como concluídos, próximos passos atualizados
+- **API_CONTRACT.md**: Adicionados endpoints de Integração/Fornecedor, status implementação atualizado
+- **SEMANA_2_INTEGRACAO.md**: Success criteria todos ✅, status header atualizado
+- **RESUMO_EXECUTIVO_ERP.md**: Status executivo alinhado, riscos 2/3 mitigados, timeline ajustada
+- **SEMANA_1_P0_INFRASTRUCTURE.md**: Checklist 100% concluído, Semana 2 marcada como feita
+- **server/ARCHITECTURE.md**: Pequenos ajustes de formatação
 

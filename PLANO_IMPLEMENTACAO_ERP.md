@@ -2,7 +2,7 @@
 
 **Data:** 2026-09-21  
 **Stack:** Node.js + Express + Azure SQL + React 18  
-**Status Atual:** MVP Early Production (50% de módulos)
+**Status Atual:** P0 Infrastructure + Integração + PDV Refactor concluídos (Rodadas 1-2)  
 
 ---
 
@@ -23,30 +23,30 @@
 | Entidade | Status Atual | Viabilidade | Esforço | Dependências |
 |----------|-------------|------------|---------|--------------|
 | **Cliente** | Existe em `server/modules/` | ✅ CRUD pronto | **1 dia** | Nenhuma |
-| **Fornecedor** | Não mapeado em módulo | ⚠️ Criar novo | **2 dias** | Cliente (modelo base) |
+| **Fornecedor** | ✅ **IMPLEMENTADO** (Semana 2) | ✅ Pronto | **0 dias** | Nenhuma |
 | **Colaborador / Vendedor** | Existe `vendedores/` | ✅ CRUD pronto | **1 dia** | Nenhuma |
-| **Grupo (Cliente/Fornecedor/Vendedor)** | Não existe | 🔧 Criar genérico | **3 dias** | Modelo polimórfico |
+| **Grupo (Cliente/Fornecedor/Vendedor)** | ✅ **IMPLEMENTADO** (polimórfico) | ✅ Pronto | **0 dias** | Modelo polimórfico |
 | **Contato** | Schema sim, CRUD não | ⚠️ Criar routes/service | **2 dias** | Nenhuma |
 | **Mensagens Padrão** | Não existe | ⚠️ Schema + CRUD | **1 dia** | Nenhuma |
 
-**Resultado esperado:** ✅ **Módulo Integração 100% em 10 dias**
+**Resultado esperado:** ✅ **Módulo Integração 100% — FORNECEDOR E GRUPO CONCLUÍDOS**
 
 **Ação imediata:**
 ```bash
-# 1. Consolidar schema de Integração
-server/database/migrations/004-integracao-module.sql
-  - CREATE TABLE fornecedores (...)
-  - CREATE TABLE grupo_clientes, grupo_fornecedores (...)
-  - CREATE TABLE contatos (...)
-  - CREATE TABLE mensagens_padrao (...)
+# 1. Consolidar schema de Integração (já feito na migration 001/002)
+# server/database/migrations/001_baseline_schema.sql
+#   - CREATE TABLE grupos (...)
+#   - CREATE TABLE grupo_fornecedor (...)
+#   - CREATE TABLE contatos (...)
+#   - CREATE TABLE mensagens_padrao (...)
 
-# 2. Implementar módulo genérico Grupo
-server/modules/integracao/grupo/entity.js    # Polimórfico
-server/modules/integracao/grupo/repository.js
+# 2. Implementar módulo genérico Grupo (FEITO)
+# server/modules/integracao/grupo/entity.js    # Polimórfico
+# server/modules/integracao/grupo/repository.js
 
-# 3. Criar rotas de fornecedor/contato
-server/modules/integracao/fornecedor/routes.js
-server/modules/integracao/contato/routes.js
+# 3. Criar rotas de fornecedor/contato (FORNECEDOR FEITO)
+# server/modules/integracao/fornecedor/routes.js
+# server/modules/integracao/contato/routes.js  # PENDENTE
 ```
 
 ---
@@ -188,43 +188,50 @@ server/modules/_events.js
 
 ## 🎯 Ordem de Implementação Recomendada (Caminho Crítico)
 
-### **Fase 1 — Fundação (4 semanas)**
-1. **P0 Infrastructure** (1 semana)
+### **Fase 1 — Fundação (4 semanas) — CONCLUÍDA**
+
+1. **P0 Infrastructure** (1 semana) ✅ **CONCLUÍDA**
    - Motor de Aprovação Genérico
    - Motor de Preços Genérico
    - Event Bus (emit/subscribe)
    - Auditoria integrada (middleware)
+   - Migrações consolidadas (FK company_id)
 
-2. **Módulo Integração** (1 semana)
+2. **PDV Refactor** (dentro da Semana 1) ✅ **CONCLUÍDA**
+   - Desacoplamento do Financeiro via Event Bus
+
+3. **Módulo Integração** (1 semana) ✅ **CONCLUÍDA**
    - Fornecedor (novo)
-   - Grupo (genérico)
-   - Consolidar schema
+   - Grupo (genérico polimórfico)
+   - Consolidar schema (migrations 001/002)
 
-3. **Módulo Estoque** (2 semanas)
+4. **Módulo Estoque** (2 semanas) ⏳ **PRÓXIMO**
    - Converter saldo para event-sourcing
    - Armazém
    - Movimento imutável
    - Precificação em lote
 
 ### **Fase 2 — Operações (4 semanas)**
-4. **Módulo Compras** (2 semanas)
+
+5. **Módulo Compras** (2 semanas)
    - State machine
    - Alçada
    - Documento entrada com evento
 
-5. **Módulo Faturamento** (2 semanas)
+6. **Módulo Faturamento** (2 semanas)
    - State machine
    - Liberação (crédito/estoque/comercial)
    - Documento saída com evento
    - Comissão básica
 
 ### **Fase 3 — Financeiro + Logística (4 semanas)**
-6. **Módulo Financeiro** (1 semana)
+
+7. **Módulo Financeiro** (1 semana)
    - Contas A/P/R (consumir eventos)
    - Caixa
    - Conciliação básica
 
-7. **Módulo OMS** (3 semanas)
+8. **Módulo OMS** (3 semanas)
    - Zona/Rota
    - Carga/Separação
    - Monitor real-time
@@ -235,12 +242,12 @@ server/modules/_events.js
 
 | Fase | Semanas | Módulos | Status |
 |------|---------|---------|--------|
-| 1. Fundação | 4 | P0 Infra + Integração + Estoque | 🔧 Requer refatoração |
-| 2. Operações | 4 | Compras + Faturamento | ⚠️ Requer schema novo |
-| 3. Financeiro + OMS | 4 | Financeiro + OMS | 🔧 Novo + integrações |
-| **TOTAL** | **12 semanas** | **6 épicos completos** | |
+| 1. Fundação | 2 | P0 Infra + PDV Refactor + Integração | ✅ **CONCLUÍDA** |
+| 2. Operações | 4 | Compras + Faturamento | ⏳ Pendente |
+| 3. Financeiro + OMS | 4 | Financeiro + OMS | ⏳ Pendente |
+| **TOTAL** | **10 semanas restantes** | **4 épicos restantes** | |
 
-**Velocidade realista:** 1 developer full-time, code reviews + testes = 3-4 meses para MVP produção
+**Velocidade realista:** 1 developer full-time, code reviews + testes = 2-3 meses para MVP produção
 
 ---
 
@@ -249,10 +256,12 @@ server/modules/_events.js
 | Risk | Severidade | Mitigação |
 |------|-----------|-----------|
 | **Refator estoque (saldo → event-sourcing)** | 🔴 Crítico | Iniciar com feature flag; manter saldo antigo 2 sprints em paralelo |
-| **PDV acoplado direto (require de pedidos/financeiro)** | 🔴 Crítico | Refatorar PDV para consumir eventos em vez de require |
-| **Multi-tenant sem FK explícita** | 🔴 Crítico | Adicionar `company_id NOT NULL FK` em migração 004; validar todas as queries |
-| **Schema fragmentado (db.js + migrations/)** | 🟠 Alto | Consolidar tudo em migrations/ versionadas; remove `applyMigrations()` |
+| **Multi-tenant sem FK explícita** | 🟢 **MITIGADO** | FK company_id NOT NULL aplicada em migration 001/002 |
+| **Schema fragmentado (db.js + migrations/)** | 🟢 **MITIGADO** | Consolidado em migrations/ versionadas; `applyMigrations()` removido |
 | **Sem testes automatizados em módulos** | 🟠 Alto | Adicionar `tests/modules/` com casos de regressão por módulo |
+| **PDV acoplado direto (require de pedidos/financeiro)** | 🟢 **MITIGADO** | PDV refatorado para event-driven (Semana 1) |
+
+---
 
 ---
 
@@ -270,16 +279,12 @@ Antes de começar cada épico, validar:
 
 ---
 
-## 💡 Próximos Passos Imediatos (Esta Semana)
+## 💡 Próximos Passos Imediatos (Próxima Semana)
 
-1. **Revisar este plano** com time (1h)
-2. **Criar issue backlog** no GitHub com épicos P1-P6
-3. **Implementar P0 Infrastructure** (Motor Aprovação + Preço + Events)
-   - Commit: `feat: add P0 infrastructure - approval, pricing, event bus`
-4. **Refatorar PDV** para não fazer require direto
-   - Commit: `refactor: decouple PDV from pedidos/financeiro modules`
-5. **Consolidar migrações** (remover applyMigrations() ad-hoc)
-   - Commit: `refactor: consolidate migrations into versioned T-SQL`
+1. **Iniciar Módulo Estoque** (event-sourcing)
+   - Commit: `feat: add Estoque module - event sourcing, warehouse, movements`
+2. **Criar issue backlog** no GitHub com épicos P1-P4 restantes
+3. **Validar schema de estoque** com time (1h)
 
-**Estimativa:** 1 semana de prep + fundação, pronto para Fase 1 semana 2.
+**Estimativa:** Semana 2 (Estoque) pronta para começar.
 

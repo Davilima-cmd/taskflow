@@ -98,7 +98,7 @@ const PedidosService = {
     }
     const items = await PedidosRepository.itemsForTask(id, companyId);
     const activities = await PedidosRepository.activitiesForTask(id, companyId);
-    const subtasks = await dbQuerySubtasks(id, companyId);
+    const subtasks = await PedidosRepository.subtasksForTask(id);
     return { ...task, items, activities, subtasks };
   },
 
@@ -106,8 +106,8 @@ const PedidosService = {
     const companyId = user.company_id || null;
     const board = await PedidosRepository.boardFor(companyId);
     if (!board) {
-      throw Object.assign(new Error("Nenhum quadro configurado."), {
-        statusCode: 500,
+      throw Object.assign(new Error("Nenhum quadro encontrado."), {
+        statusCode: 404,
       });
     }
 
@@ -170,8 +170,7 @@ const PedidosService = {
     await PedidosRepository.createActivity(
       task.id,
       user.id,
-      "Pedido criado" +
-        (payload.customer_name ? ` para ${payload.customer_name}` : ""),
+      "Pedido criado" + (payload.customer_name ? ` para ${payload.customer_name}` : ""),
     );
 
     await FinanceiroService.syncReceivableFromOrder(task, companyId);
@@ -200,7 +199,7 @@ const PedidosService = {
       }
     }
 
-    const updated = await PedidosRepository.updateTask(id, {
+    const updated = await PedidosRepository.updateTask(id, companyId, {
       ...payload,
       company_id: companyId,
     });
@@ -212,9 +211,7 @@ const PedidosService = {
     await PedidosRepository.createActivity(
       id,
       user.id,
-      payload.title
-        ? `Pedido atualizado: ${payload.title}`
-        : "Pedido atualizado",
+      payload.title ? `Pedido atualizado: ${payload.title}` : "Pedido atualizado",
     );
 
     await FinanceiroService.syncReceivableFromOrder(updated, companyId);
@@ -258,7 +255,7 @@ const PedidosService = {
         statusCode: 404,
       });
     }
-    const maxPos = await PedidosRepository.maxSubtaskPosition(taskId, companyId);
+    const maxPos = await PedidosRepository.maxSubtaskPosition(taskId);
     return PedidosRepository.createSubtask(taskId, title, maxPos + 1, companyId);
   },
 

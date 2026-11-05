@@ -1,13 +1,11 @@
 const db = require("../../db");
+const { requireCompanyId } = require("../../utils/tenant");
 
 const FaturamentoRepository = {
   async list(companyId, filters = {}) {
-    const params = [];
-    let sqlText = "SELECT * FROM faturamentos WHERE deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $1";
-    }
+    const scope = requireCompanyId(companyId, "listar faturamentos");
+    const params = [scope];
+    let sqlText = "SELECT * FROM faturamentos WHERE deleted_at IS NULL AND company_id = $1";
     if (filters.status) {
       params.push(String(filters.status).trim().toUpperCase());
       sqlText += ` AND status = $${params.length}`;
@@ -22,29 +20,25 @@ const FaturamentoRepository = {
   },
 
   async findById(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "SELECT * FROM faturamentos WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rows } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "consultar faturamento");
+    const { rows } = await db.query(
+      "SELECT * FROM faturamentos WHERE id = $1 AND deleted_at IS NULL AND company_id = $2",
+      [id, scope],
+    );
     return rows[0] || null;
   },
 
   async create(data) {
+    const companyId = requireCompanyId(data.company_id, "criar faturamento");
     const { rows } = await db.query(
       `INSERT INTO faturamentos (company_id, cliente, documento, valor_total, status, vencimento, observacoes, created_at, updated_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,GETDATE(),GETDATE()) RETURNING *`,
       [
-        data.company_id ?? null,
+        companyId,
         data.cliente,
         data.documento ?? null,
         Number(data.valor_total || 0),
-        String(data.status || "PENDENTE")
-          .trim()
-          .toUpperCase(),
+        String(data.status || "PENDENTE").trim().toUpperCase(),
         data.vencimento || null,
         data.observacoes ?? null,
       ],
@@ -53,14 +47,8 @@ const FaturamentoRepository = {
   },
 
   async update(id, companyId, data) {
-    const fields = [
-      "cliente",
-      "documento",
-      "valor_total",
-      "status",
-      "vencimento",
-      "observacoes",
-    ];
+    const scope = requireCompanyId(companyId, "atualizar faturamento");
+    const fields = ["cliente", "documento", "valor_total", "status", "vencimento", "observacoes"];
     const sets = [];
     const params = [];
 
@@ -71,41 +59,31 @@ const FaturamentoRepository = {
       }
     });
 
-    if (!sets.length) return this.findById(id, companyId);
-    params.push(id);
-    let sqlText = `UPDATE faturamentos SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length}`;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += ` AND company_id = $${params.length}`;
-    }
+    if (!sets.length) return this.findById(id, scope);
+    params.push(id, scope);
+    let sqlText = `UPDATE faturamentos SET ${sets.join(", ")}, updated_at = GETDATE() WHERE id = $${params.length - 1} AND company_id = $${params.length}`;
     await db.query(sqlText, params);
-    return this.findById(id, companyId);
+    return this.findById(id, scope);
   },
 
   async softDelete(id, companyId) {
-    const params = [id];
-    let sqlText =
-      "UPDATE faturamentos SET deleted_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL";
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $2";
-    }
-    const { rowCount } = await db.query(sqlText, params);
+    const scope = requireCompanyId(companyId, "remover faturamento");
+    const { rowCount } = await db.query(
+      "UPDATE faturamentos SET deleted_at = GETDATE() WHERE id = $1 AND deleted_at IS NULL AND company_id = $2",
+      [id, scope],
+    );
     return rowCount > 0;
   },
 
   async summary(companyId) {
-    const params = [];
+    const scope = requireCompanyId(companyId, "resumo de faturamento");
+    const params = [scope];
     let sqlText = `SELECT
       COALESCE(SUM(CASE WHEN status = 'PENDENTE' THEN valor_total ELSE 0 END), 0) AS pendente,
       COALESCE(SUM(CASE WHEN status = 'PAGO' THEN valor_total ELSE 0 END), 0) AS pago,
       COALESCE(SUM(CASE WHEN status = 'ATRASADO' THEN valor_total ELSE 0 END), 0) AS atrasado,
       COALESCE(SUM(valor_total), 0) AS total
-      FROM faturamentos WHERE deleted_at IS NULL`;
-    if (companyId) {
-      params.push(companyId);
-      sqlText += " AND company_id = $1";
-    }
+      FROM faturamentos WHERE deleted_at IS NULL AND company_id = $1`;
     const { rows } = await db.query(sqlText, params);
     const summary = rows[0] || {};
     return {

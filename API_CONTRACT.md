@@ -443,6 +443,117 @@ Finalizar pedido com comprovante (público, com upload)
 
 ---
 
+## Integração (Fornecedores + Grupos)
+
+### POST /api/integracao/fornecedor
+Criar novo fornecedor (autenticado)
+
+**Request:**
+```json
+{
+  "nome": "Fornecedor Exemplo",
+  "cnpj": "12.345.678/0001-90",
+  "contato_principal": "João Silva",
+  "categoria": "MATÉRIA-PRIMA"
+}
+```
+
+**Response (201):**
+```json
+{
+  "id": 1,
+  "nome": "Fornecedor Exemplo",
+  "cnpj": "12.345.678/0001-90",
+  "contato_principal": "João Silva",
+  "categoria": "MATÉRIA-PRIMA",
+  "grupo_id": 1,
+  "company_id": 1,
+  "created_at": "2024-01-01T10:00:00Z"
+}
+```
+
+**Notas:**
+- Integração com Approval Service: categoria "CRÍTICO" requer aprovação GERENTE+
+- Integração com Pricing Engine: desconto por categoria aplicado automaticamente
+- Evento emitido: `fornecedor_criado`
+
+---
+
+### GET /api/integracao/fornecedor/:id
+Obter fornecedor específico (autenticado)
+
+**Response (200):**
+```json
+{
+  "id": 1,
+  "nome": "Fornecedor Exemplo",
+  "cnpj": "12.345.678/0001-90",
+  "contato_principal": "João Silva",
+  "categoria": "MATÉRIA-PRIMA",
+  "grupo_id": 1,
+  "company_id": 1,
+  "created_at": "2024-01-01T10:00:00Z",
+  "updated_at": "2024-01-01T10:00:00Z"
+}
+```
+
+---
+
+### GET /api/integracao/fornecedor
+Listar fornecedores (autenticado, paginado)
+
+**Query Params:**
+- `search` (opcional): busca por nome ou CNPJ
+- `limit` (padrão 50, máx 100)
+- `offset` (padrão 0)
+
+**Response (200):**
+```json
+{
+  "fornecedores": [
+    {
+      "id": 1,
+      "nome": "Fornecedor Exemplo",
+      "cnpj": "12.345.678/0001-90",
+      "contato_principal": "João Silva",
+      "categoria": "MATÉRIA-PRIMA",
+      "grupo_id": 1,
+      "created_at": "2024-01-01T10:00:00Z"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+---
+
+### PATCH /api/integracao/fornecedor/:id
+Atualizar fornecedor (autenticado)
+
+**Request:**
+```json
+{
+  "nome": "Novo Nome",
+  "contato_principal": "Maria Santos",
+  "categoria": "EMBALAGEM"
+}
+```
+
+**Response (200):** Fornecedor atualizado
+**Evento emitido:** `fornecedor_atualizado`
+
+---
+
+### DELETE /api/integracao/fornecedor/:id
+Inativar fornecedor (soft delete, autenticado)
+
+**Response (204):** Sem conteúdo
+**Evento emitido:** `fornecedor_inativado`
+
+---
+
 ## Status de Implementação
 
 ✅ Autenticação (com privilégios)
@@ -450,6 +561,10 @@ Finalizar pedido com comprovante (público, com upload)
 ✅ Usuários (ADMIN)
 ✅ Chat realtime (WebSocket)
 ✅ Autoatendimento (público)
+✅ Integração - Fornecedores (CRUD completo + eventos)
+✅ Integração - Grupos (polimórfico base)
+✅ P0 Infrastructure (Approval, Pricing, Event Bus, Migrations)
+✅ PDV Refactor (event-driven)
 ⏳ Pedidos (pedidos módulo em construção)
 ⏳ Financeiro (relatórios)
 ⏳ Estoque/Compras

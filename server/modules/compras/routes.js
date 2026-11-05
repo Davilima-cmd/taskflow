@@ -10,6 +10,7 @@ const router = express.Router();
 
 router.use(requireAuth);
 router.use(requireCompany);
+
 router.get(
   "/summary",
   requirePermission("compras.visualizar"),
@@ -39,6 +40,30 @@ router.delete(
   "/:id",
   requirePermission("compras.remover"),
   controller.destroy.bind(controller),
+);
+
+// Aprovação / rejeição de compras (state machine)
+router.post(
+  "/:id/aprovar",
+  requirePermission("compras.aprovar"),
+  controller.approve.bind(controller),
+);
+router.post(
+  "/:id/rejeitar",
+  requirePermission("compras.rejeitar"),
+  controller.reject.bind(controller),
+);
+router.post(
+  "/:id/receber",
+  requirePermission("compras.receber"),
+  controller.receive.bind(controller),
+);
+
+// Transições de estado da state machine
+router.get(
+  "/:id/transicoes",
+  requirePermission("compras.visualizar"),
+  controller.transicoes.bind(controller),
 );
 
 module.exports = router;
