@@ -1,4 +1,5 @@
 const FinanceiroService = require("./service");
+const ConciliacaoService = require("./conciliacaoService");
 
 class FinanceiroController {
   async index(req, res) {
@@ -79,6 +80,69 @@ class FinanceiroController {
     } catch (error) {
       console.error("? [FinanceiroController.destroy]:", error);
       return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao eliminar lan?amento." });
+    }
+  }
+
+  // --- Conciliação bancária (Passo 5) -------------------------------------
+  // Sem requirePermission por decisão de coordenação: o Passo 6 (painel de
+  // permissões) aplica o enforcement depois — ver relatório do Passo 5.
+
+  async importarOfx(req, res) {
+    try {
+      const result = await ConciliacaoService.importarOfx(req.user, req.body || {});
+      return res.status(201).json(result);
+    } catch (error) {
+      console.error("? [FinanceiroController.importarOfx]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao importar OFX." });
+    }
+  }
+
+  async listarImports(req, res) {
+    try {
+      return res.json(await ConciliacaoService.listarImportacoes(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.listarImports]:", error);
+      return res.status(error.statusCode || 500).json({ error: error.message || "Erro ao listar importa?es OFX." });
+    }
+  }
+
+  async listarLinhas(req, res) {
+    try {
+      return res.json(await ConciliacaoService.listarLinhas(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.listarLinhas]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao listar linhas OFX." });
+    }
+  }
+
+  async confirmarCasamento(req, res) {
+    try {
+      return res.json(
+        await ConciliacaoService.confirmarCasamento(req.user, req.params.linhaId, req.body || {}),
+      );
+    } catch (error) {
+      console.error("? [FinanceiroController.confirmarCasamento]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao confirmar casamento." });
+    }
+  }
+
+  async rejeitarCasamento(req, res) {
+    try {
+      return res.json(
+        await ConciliacaoService.rejeitarCasamento(req.user, req.params.linhaId, req.body || {}),
+      );
+    } catch (error) {
+      console.error("? [FinanceiroController.rejeitarCasamento]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao rejeitar casamento." });
+    }
+  }
+
+  async reabrirLinha(req, res) {
+    try {
+      return res.json(await ConciliacaoService.reabrirLinha(req.user, req.params.linhaId));
+    } catch (error) {
+      console.error("? [FinanceiroController.reabrirLinha]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao reabrir linha." });
     }
   }
 }

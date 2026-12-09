@@ -272,8 +272,20 @@ const FinanceiroService = {
       });
     }
 
-    // Baixa manual: registra o recebimento e só então marca PAGO.
-    // Sem linha em `recebimentos`, não há baixa.
+    // Baixa por tipo: RECEITA registra o recebimento, DESPESA registra o
+    // pagamento (tabela `pagamentos`, migration 008). Sem linha de baixa,
+    // não há PAGO — nos dois lados.
+    if (String(current.type || "").toUpperCase() === "DESPESA") {
+      const { titulo } = await FinanceiroRepository.registrarPagamento({
+        financialRecordId: id,
+        companyId,
+        forma_pagamento: opts.forma_pagamento || current.payment_method || "",
+        origem: opts.origem || "manual",
+        observacao: opts.observacao || null,
+      });
+      return titulo;
+    }
+
     const { titulo } = await FinanceiroRepository.registrarRecebimento({
       financialRecordId: id,
       companyId,
