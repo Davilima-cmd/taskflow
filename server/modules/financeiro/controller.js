@@ -1,5 +1,6 @@
 const FinanceiroService = require("./service");
 const ConciliacaoService = require("./conciliacaoService");
+const RelatoriosService = require("./relatorios");
 
 class FinanceiroController {
   async index(req, res) {
@@ -143,6 +144,35 @@ class FinanceiroController {
     } catch (error) {
       console.error("? [FinanceiroController.reabrirLinha]:", error);
       return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao reabrir linha." });
+    }
+  }
+
+  // --- Relatórios (Passo 5) -------------------------------------------------
+
+  async relatorioCaixa(req, res) {
+    try {
+      return res.json(await RelatoriosService.relatorioCaixa(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.relatorioCaixa]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro no relatório de caixa." });
+    }
+  }
+
+  async relatorioInadimplencia(req, res) {
+    try {
+      return res.json(await RelatoriosService.relatorioInadimplencia(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.relatorioInadimplencia]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro no relatório de inadimplência." });
+    }
+  }
+
+  async relatorioFaturamento(req, res) {
+    try {
+      return res.json(await RelatoriosService.relatorioFaturamento(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.relatorioFaturamento]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro no relatório de faturamento." });
     }
   }
 }

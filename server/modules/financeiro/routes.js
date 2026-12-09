@@ -21,6 +21,11 @@ router.post("/conciliacao/:linhaId/confirmar", (req, res) => controller.confirma
 router.post("/conciliacao/:linhaId/rejeitar", (req, res) => controller.rejeitarCasamento(req, res));
 router.post("/conciliacao/:linhaId/reabrir", (req, res) => controller.reabrirLinha(req, res));
 
+// ?? Relatórios (Passo 5) — também antes de "/:id", pelo mesmo motivo.
+router.get("/relatorios/caixa", (req, res) => controller.relatorioCaixa(req, res));
+router.get("/relatorios/inadimplencia", (req, res) => controller.relatorioInadimplencia(req, res));
+router.get("/relatorios/faturamento", (req, res) => controller.relatorioFaturamento(req, res));
+
 router.post("/", validator.validateCreate, (req, res) =>
   controller.store(req, res),
 );
