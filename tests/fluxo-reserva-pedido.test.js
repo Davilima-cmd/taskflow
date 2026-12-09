@@ -22,6 +22,7 @@ const FinanceiroService = require("../server/modules/financeiro/service");
 const {
   createLedger,
   createPedidosFake,
+  createIndustriaFake,
   patchAll,
 } = require("./fluxo-fakes");
 
@@ -31,6 +32,7 @@ const PRODUTO = 11;
 
 let ledger;
 let pedidos;
+let industria;
 let restores;
 let cancelReceivableCalls;
 
@@ -47,8 +49,12 @@ beforeEach(() => {
   cancelReceivableCalls = [];
   ledger = createLedger();
   pedidos = createPedidosFake(ledger);
+  industria = createIndustriaFake();
   restores = [
     pedidos.install(),
+    // createOrder gera ordem de produção (passo 3): o repositório da
+    // Indústria fica em memória como o de pedidos, sem banco.
+    industria.install(),
     patchAll(FinanceiroService, {
       cancelReceivableForOrder: async (task, companyId) => {
         cancelReceivableCalls.push({ task, companyId });
