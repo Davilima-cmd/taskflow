@@ -8,26 +8,25 @@ const FinanceiroService = require("../financeiro/service");
  * Checagem de ordem de produção (regra da ideia original: "o doc. saída
  * só vende produto finalizado na ordem de produção").
  *
- * COMO FUNCIONA HOJE — o módulo Indústria NÃO EXISTE e o produto NÃO TEM
- * tipo (produzido/matéria-prima): não dá para saber pelo cadastro o que
- * "deveria ser produzido". Esta função consulta as ordens de produção e
- * devolve a quantidade finalizada DISPONÍVEL do produto (finalizado −
- * já saído em outros documentos). Hoje não há tabela de ordem de
- * produção, então o resultado é sempre 0 — e a saída é BLOQUEADA, a
- * menos que o chamador passe o flag explícito `sem_ordem_producao`.
+ * Consulta as ordens reais (ordens_producao + apontamentos_producao,
+ * migration 006) e devolve a quantidade finalizada do produto (o
+ * chamador desconta o que já saiu em outros documentos). Sem a tabela
+ * ordens_producao (banco anterior à 006), o resultado é 0 — e a saída
+ * é BLOQUEADA, a menos que o chamador passe o flag explícito
+ * `sem_ordem_producao`. Se a consulta falhar (schema divergente), o
+ * retorno é 0 (fail-closed: saída bloqueada sem o flag).
  *
- * FLAG `sem_ordem_producao` — permite emitir a saída enquanto a Indústria
- * não existe. É explícito por item de decisão (fica gravado no documento)
- * e não quebra o fluxo atual: o doc. saída é um endpoint novo e o fluxo
- * do kanban/PDV não o chama. Quando a Indústria existir, o flag continua
- * válido para os casos em que a saída realmente não depende de produção
- * (ex.: revenda), e esta função passa a consultar as tabelas reais
- * (ordens_producao + apontamentos_producao, conforme o passo 3 do
- * plano) em vez de devolver 0.
+ * FLAG `sem_ordem_producao` — saída que realmente não depende de
+ * produção (ex.: revenda). É explícito por decisão (fica gravado no
+ * documento) e não quebra o fluxo atual: o doc. saída é um endpoint
+ * novo e o fluxo do kanban/PDV não o chama.
  *
- * NÃO inventar o módulo Indústria neste lote.
+ * O produto NÃO TEM tipo (produzido/matéria-prima) no cadastro — a
+ * checagem vale para todo item com produto: sem quantidade finalizada
+ * (ou sem ordem), a saída bloqueia salvo o flag. O campo `tipo` no
+ * produto é trabalho do passo 4 (Estoque).
  *
- * @returns {Promise<number>} quantidade finalizada disponível do produto
+ * @returns {Promise<number>} quantidade finalizada do produto
  */
 async function verificarOrdemProducao(companyId, produtoId) {
   const { rows } = await db.query(
@@ -269,7 +268,7 @@ const DocumentosSaidaService = {
           new Error(
             `Produto ${item.product_id} sem quantidade finalizada suficiente na ordem de produção ` +
               `(finalizado disponível: ${disponivelProducao}, saída pedida: ${item.quantidade}). ` +
-              `Emita com sem_ordem_producao=true enquanto o módulo Indústria não existe, ou aguarde a produção.`,
+              `Aguarde a produção (apontamento na ordem) ou emita com sem_ordem_producao=true para saídas que não dependem de produção (ex.: revenda).`,
           ),
           { statusCode: 400 },
         );
