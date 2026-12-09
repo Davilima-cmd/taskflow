@@ -53,7 +53,11 @@ class FinanceiroController {
 
   async markPaid(req, res) {
     try {
-      return res.json(await FinanceiroService.markPaid(req.user, req.params.id));
+      return res.json(
+        await FinanceiroService.markPaid(req.user, req.params.id, {
+          forma_pagamento: req.body && req.body.forma_pagamento,
+        }),
+      );
     } catch (error) {
       console.error("? [FinanceiroController.markPaid]:", error);
       return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao marcar como pago." });
