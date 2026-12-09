@@ -48,6 +48,10 @@ const ROLE_PERMISSIONS = {
     "compras.criar",
     "compras.editar",
     "compras.remover",
+    "industria.visualizar",
+    "industria.criar",
+    "industria.editar",
+    "industria.remover",
   ],
   VENDEDOR: [
     "integracao.cliente.visualizar",
@@ -61,6 +65,7 @@ const ROLE_PERMISSIONS = {
     "compras.visualizar",
     "compras.criar",
     "compras.editar",
+    "industria.visualizar",
   ],
   FINANCEIRO: [
     "integracao.cliente.visualizar",
@@ -77,6 +82,9 @@ const ROLE_PERMISSIONS = {
     "estoque.armazem.visualizar",
     "estoque.saldo.visualizar",
     "estoque.movimento.criar",
+    "industria.visualizar",
+    "industria.criar",
+    "industria.editar",
   ],
 };
 
