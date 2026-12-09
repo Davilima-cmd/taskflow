@@ -7,6 +7,7 @@
 const FinanceiroService = require("../financeiro/service");
 const EstoqueService = require("../estoque/service");
 const EstoqueRepository = require("../estoque/repository");
+const IndustriaService = require("../industria/service");
 
 function normalizePedidoPayload(payload = {}) {
   const title = payload.title ? String(payload.title).trim() : "Pedido";
@@ -337,6 +338,18 @@ const PedidosService = {
       await PedidosRepository.setAguardandoEstoque(task.id, companyId, true);
     }
 
+    // Ordem de produção (Indústria, passo 3): uma ordem por item com
+    // produto — o orçamento convertido passa por aqui e também gera a
+    // ordem. Nunca falha a criação do pedido: a geração é best-effort
+    // e o erro só é logado (ver gerarOrdensParaPedido).
+    try {
+      await IndustriaService.gerarOrdensParaPedido(user, task, items);
+    } catch (err) {
+      console.error(
+        `[Pedidos] Falha ao gerar ordens de produção do pedido #${task.id}:`,
+        err.message,
+      );
+    }
 
     return PedidosRepository.findTask(task.id, companyId);
   },
