@@ -28,7 +28,7 @@
 --                        autoatendimento, manual)
 --   recebido_em:         quando o recebimento aconteceu
 -- ----------------------------------------------------------------------------
-IF OBJECT_ID(Ndbo.recebimentos, NU) IS NULL
+IF OBJECT_ID(N'dbo.recebimentos', N'U') IS NULL
 BEGIN
   CREATE TABLE recebimentos (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -36,7 +36,7 @@ BEGIN
     company_id INT NULL,
     valor DECIMAL(18,2) NOT NULL DEFAULT 0,
     forma_pagamento VARCHAR(100) NULL,
-    origem VARCHAR(50) NOT NULL DEFAULT manual,
+    origem VARCHAR(50) NOT NULL DEFAULT 'manual',
     observacao NVARCHAR(MAX) NULL,
     recebido_em DATETIME NOT NULL DEFAULT GETDATE(),
     created_at DATETIME NOT NULL DEFAULT GETDATE(),
@@ -47,7 +47,7 @@ END;
 
 -- Leitura do recebimento por título (idempotência da baixa: um título só
 -- tem um recebimento; ver registrarRecebimento no repositório).
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_recebimentos_financial_record)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_recebimentos_financial_record')
 BEGIN
   CREATE INDEX idx_recebimentos_financial_record
     ON recebimentos (financial_record_id, company_id);
