@@ -192,6 +192,29 @@ const EstoqueRepository = {
     return rows;
   },
   /**
+   * Verifica se já existe movimento de um tipo/origem (idempotência de
+   * integrações: ex. a entrada de uma compra recebida não pode duplicar
+   * se o evento `compra_recebida` for emitido mais de uma vez).
+   */
+  async existeMovimentoOrigem(companyId, origemTipo, origemId, tipo, produtoId = null) {
+    const scope = requireCompanyId(companyId, "consultar movimento por origem");
+    const params = [
+      scope,
+      String(origemTipo || "").trim(),
+      Number(origemId),
+      String(tipo || "").trim().toLowerCase(),
+    ];
+    let sqlText = `SELECT TOP (1) id FROM movimentos_estoque
+      WHERE company_id = $1 AND origem_tipo = $2 AND origem_id = $3 AND tipo = $4`;
+    if (produtoId) {
+      params.push(Number(produtoId));
+      sqlText += ` AND product_id = $${params.length}`;
+    }
+    const { rows } = await db.query(sqlText, params);
+    return rows.length > 0;
+  },
+
+  /**
    * Registra movimento de estoque e atualiza o saldo NA MESMA TRANSAÇÃO.
    * Transferência gera dois lançamentos (saída no depósito origem, entrada no
    * destino) mantendo o total da empresa inalterado.
@@ -387,17 +410,6 @@ const EstoqueRepository = {
     );
     return rows[0] || null;
   },
-  /** Saldo atual de um produto em um depósito (ou null se nunca movimentado). */
-  async _loadSaldo(scopedQuery, companyId, produtoId, armazemId) {
-    const { rows } = await scopedQuery(
-      `SELECT TOP (1) * FROM saldos_estoque
-        WHERE company_id = $1 AND product_id = $2 AND armazem_id = $3 AND deleted_at IS NULL
-        ORDER BY id DESC`,
-      [companyId, produtoId, armazemId],
-    );
-    return rows[0] || null;
-  },
-
   async _saveSaldo(scopedQuery, { companyId, produtoId, armazemId, saldoAtual, proximo, minStock = 0 }) {
     if (saldoAtual && saldoAtual.id) {
       await scopedQuery(
