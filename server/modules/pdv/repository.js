@@ -2,6 +2,12 @@ const db = require("../../db");
 
 // ?????????????????????????????????????????????????????????????????????????
 // ?? M?DULO PDV ? Ponto de Venda / Caixa
+//
+// Cadastro de cliente: `clientes` é o cadastro único (módulo Integração,
+// Passo 5). A tabela legada `customers` só era usada aqui; as linhas sem
+// equivalente em `clientes` foram copiadas pela migration 008 e o PDV
+// passa a ler/escrever `clientes`. Os campos são devolvidos com os nomes
+// que o frontend já usa (name/phone/notes) para não quebrar o Pdv.jsx.
 // ?????????????????????????????????????????????????????????????????????????
 const PdvRepository = {
   async products(companyId) {
@@ -20,7 +26,7 @@ const PdvRepository = {
   async customers(companyId, search = null) {
     const params = [];
     let sqlText =
-      "SELECT * FROM customers WHERE deleted_at IS NULL";
+      "SELECT id, nome AS name, telefone AS phone, email, observacoes AS notes, company_id FROM clientes WHERE deleted_at IS NULL AND COALESCE(status, 'ativo') = 'ativo'";
     if (companyId) {
       params.push(companyId);
       sqlText += " AND company_id = $1";
@@ -29,26 +35,35 @@ const PdvRepository = {
       const term = `%${search}%`;
       params.push(term, term);
       const last = params.length;
-      sqlText += ` AND (name LIKE $${last - 1} OR phone LIKE $${last})`;
+      sqlText += ` AND (nome LIKE $${last - 1} OR telefone LIKE $${last})`;
     }
-    sqlText += " ORDER BY name ASC LIMIT 20";
+    sqlText += " ORDER BY nome ASC LIMIT 20";
     const { rows } = await db.query(sqlText, params);
     return rows;
   },
 
   async createCustomer(data) {
     const { rows } = await db.query(
-      `INSERT INTO customers (name, phone, email, notes, company_id)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      `INSERT INTO clientes (tenant_id, company_id, nome, telefone, email, observacoes, status, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,'ativo',GETDATE(),GETDATE()) RETURNING *`,
       [
+        data.company_id,
+        data.company_id,
         String(data.name || "").trim(),
         data.phone || "",
         data.email || "",
         data.notes || "",
-        data.company_id,
       ],
     );
-    return rows[0];
+    const created = rows[0];
+    if (!created) return null;
+    // Mesmo formato que customers() devolve (o Pdv.jsx usa name/phone).
+    return {
+      ...created,
+      name: created.nome,
+      phone: created.telefone,
+      notes: created.observacoes,
+    };
   },
 
   async sellers(companyId) {
