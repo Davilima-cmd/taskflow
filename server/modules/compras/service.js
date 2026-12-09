@@ -204,7 +204,7 @@ const ComprasService = {
     return ComprasRepository.summary(user.company_id || null);
   },
 
-  async receive(user, id) {
+  async receive(user, id, itens = []) {
     const companyId = user.company_id || null;
     const current = await ComprasRepository.findById(id, companyId);
     if (!current) {
@@ -219,11 +219,23 @@ const ComprasService = {
       });
     }
 
+    // Itens recebidos (a compra não tem tabela de itens: quem recebe informa
+    // o que entrou — o listener usa essa lista para a entrada no estoque).
+    const itensRecebidos = (Array.isArray(itens) ? itens : [])
+      .map((item) => ({
+        produto_id: Number(item.produto_id ?? item.product_id ?? 0) || null,
+        quantidade: Math.max(parseInt(item.quantidade ?? item.quantity ?? "0", 10) || 0, 0),
+        custo_unitario: Number(item.custo_unitario ?? item.price ?? 0) || 0,
+        armazem_id: Number(item.armazem_id ?? item.armazemId ?? 0) || null,
+      }))
+      .filter((item) => item.produto_id && item.quantidade > 0);
+
     await CompraStateMachine.transicionar(current, "RECEIVED", user.id, companyId);
     EventBus.emit("compra_recebida", {
       compra_id: id,
       company_id: companyId,
       recebido_por: user.id,
+      itens: itensRecebidos,
     });
     return ComprasRepository.findById(id, companyId);
   },
