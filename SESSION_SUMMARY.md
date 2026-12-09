@@ -1,3 +1,7 @@
+> ⚠️ **RESUMO DE SESSÃO ANTIGO — o código é a fonte da verdade.** Este documento cobre só até a Rodada 2 / Semana 2 (SQL Server + Integração). Os "Próximos Passos" dele — Bloco 1, Fluxo Reserva → Baixa (reserva por item, saída convertendo a reserva, reversão no cancelamento) — foram implementados nos Passos 1–2 (PR #1, branch `fix/ligar-fluxo-pedido-estoque-financeiro`), assim como Indústria, OMS, conciliação, relatórios, permissões por usuário, balanço/reprocessamento, IA piloto e autoatendimento. As migrations citadas aqui param na 004; o projeto está na 011. Use-o como histórico, não como estado atual.
+>
+> ---
+
 # Resumo da Sessão: P0 Infrastructure + Semana 2 Integração + Rodada 2 (SQL Server)
 
 ## Objetivos Alcançados

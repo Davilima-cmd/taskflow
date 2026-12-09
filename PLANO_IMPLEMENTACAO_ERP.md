@@ -1,3 +1,7 @@
+> ⚠️ **PLANO ANTIGO — o código é a fonte da verdade.** Este documento é de 2026-09-21, anterior aos Passos 1–10 (PR #1, branch `fix/ligar-fluxo-pedido-estoque-financeiro`), e contém afirmações que o código atual desmente — ex.: "Orçamento — CRUD existe — Pronto" (o orçamento não existia; foi criado no Passo 2), "Documento de Saída — Schema sim, não implementado" (nem o schema existia; o doc. saída foi criado no Passo 2), "Módulo Financeiro 90% em 10 dias" (não havia conciliação nem relatórios; chegaram no Passo 5), OMS "0% — Novo" (implementado no Passo 7) e a Indústria nem aparece no plano (criada no Passo 3). Use-o como histórico, não como estado atual.
+>
+> ---
+
 # 🚀 Plano de Implementação ERP — Análise de Viabilidade
 
 **Data:** 2026-09-21  

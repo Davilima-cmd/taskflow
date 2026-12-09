@@ -1,3 +1,7 @@
+> ⚠️ **DOCUMENTO DESATUALIZADO — o código é a fonte da verdade.** Este contrato não cobre os endpoints criados nos Passos 1–10 (PR #1, branch `fix/ligar-fluxo-pedido-estoque-financeiro`): estoque (produtos, saldos, movimentos, balanços, reprocessamento), financeiro (lançamentos, baixa, conciliação OFX, relatórios), documentos de saída, orçamentos, indústria (fichas, ordens, apontamentos, planejamento), OMS (zonas, rotas, separação, agenda, cozinha, motorista), permissões por usuário e autoatendimento/IA. A base URL `http://localhost:3000/api` também diverge do padrão real do servidor (porta 3001, `server/index.js`). Use-o como referência histórica dos endpoints antigos, não como o contrato atual.
+>
+> ---
+
 # Contrato de API — TaskFlow ERP
 
 ## Visão Geral
