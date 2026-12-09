@@ -14,12 +14,33 @@ router.use(requireCompany);
 
 const adminOrManager = requireRole(["ADMIN", "GERENTE"]);
 
-// Fornecedor routes
-router.post("/fornecedor", (req, res) => FornecedorController.create(req, res));
-router.get("/fornecedor", (req, res) => FornecedorController.list(req, res));
-router.get("/fornecedor/:id", (req, res) => FornecedorController.getById(req, res));
-router.patch("/fornecedor/:id", (req, res) => FornecedorController.update(req, res));
-router.delete("/fornecedor/:id", (req, res) => FornecedorController.delete(req, res));
+// Fornecedor routes (Passo 6: antes só autenticação + empresa; agora
+// exigem permissão, como as de cliente — ver server/utils/permissoes.js)
+router.post(
+  "/fornecedor",
+  requirePermission("integracao.fornecedor.criar"),
+  (req, res) => FornecedorController.create(req, res),
+);
+router.get(
+  "/fornecedor",
+  requirePermission("integracao.fornecedor.visualizar"),
+  (req, res) => FornecedorController.list(req, res),
+);
+router.get(
+  "/fornecedor/:id",
+  requirePermission("integracao.fornecedor.visualizar"),
+  (req, res) => FornecedorController.getById(req, res),
+);
+router.patch(
+  "/fornecedor/:id",
+  requirePermission("integracao.fornecedor.editar"),
+  (req, res) => FornecedorController.update(req, res),
+);
+router.delete(
+  "/fornecedor/:id",
+  requirePermission("integracao.fornecedor.remover"),
+  (req, res) => FornecedorController.delete(req, res),
+);
 
 // Cliente routes (legacy)
 router.get(
