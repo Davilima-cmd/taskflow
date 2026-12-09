@@ -230,6 +230,34 @@ const PedidosRepository = {
     return rows;
   },
 
+  /**
+   * Resumo de pedidos por status de pagamento, lido do banco.
+   * (Reconciliação: o `summary` do service montava o resumo a partir
+   * dos `filters` da requisição — devolvia o que o chamador mandava.)
+   * pagos: status_pagamento contém "pago"; atrasados: não pagos, não
+   * cancelados, com vencimento passado; pendentes: o restante.
+   */
+  async summary(companyId) {
+    const scope = requireCompanyId(companyId, "resumir pedidos");
+    const { rows } = await db.query(
+      `SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status_pagamento, '')) LIKE '%pago%' THEN 1 ELSE 0 END), 0) AS pagos,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%pago%' AND LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%cancel%' AND (due_date IS NULL OR due_date >= CAST(GETDATE() AS DATE)) THEN 1 ELSE 0 END), 0) AS pendentes,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%pago%' AND LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%cancel%' AND due_date IS NOT NULL AND due_date < CAST(GETDATE() AS DATE) THEN 1 ELSE 0 END), 0) AS atrasados
+      FROM tasks
+      WHERE deleted_at IS NULL AND company_id = $1`,
+      [scope],
+    );
+    const s = rows[0] || {};
+    return {
+      total: parseInt(s.total || 0, 10),
+      pagos: parseInt(s.pagos || 0, 10),
+      pendentes: parseInt(s.pendentes || 0, 10),
+      atrasados: parseInt(s.atrasados || 0, 10),
+    };
+  },
+
   async itemsForTask(taskId, companyId = null) {
     const scope = requireCompanyId(companyId, "consultar itens do pedido");
     const params = [taskId, scope];

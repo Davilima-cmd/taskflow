@@ -143,10 +143,10 @@ const AutoAtendimentoService = {
       cliente: customerName,
       customer_name: customerName,
       items,
-      sabor: "Outro",
-      tamanho: "",
-      tipo_casca: "Preto",
-      qtd_casca: 1,
+      // Sem defaults de chocolate (reconciliação): `sabor`, `tipo_casca`
+      // e `qtd_casca` são opcionais e só fazem sentido para produto
+      // chocolate — o pedido público não os inventa; PedidosService
+      // grava NULL quando não vêm (ver pedidos/service.js, createOrder).
       quantidade: 1,
       valor_unitario: total,
       valor_total: Math.round(total * 100) / 100,
@@ -374,24 +374,72 @@ const AutoAtendimentoService = {
     };
   },
 
+  /**
+   * Atalho manual do operador ("marcar como pago" na tela de
+   * autoatendimento) — roteado pelo MESMO caminho do comprovante
+   * autorizado (`validateReceipt`): emite o doc. saída (que cria o
+   * título a receber) e registra a baixa sobre ele. Antes, este método
+   * só marcava o pedido como "Pago" e tentava a baixa por referência —
+   * sem saída emitida não havia título, então o pedido ficava "Pago"
+   * sem nenhum registro financeiro (inconsistente com o novo fluxo).
+   *
+   * Como no `validateReceipt`, a saída pode ficar pendente (ex.: pedido
+   * aguardando estoque): nesse caso o pedido ainda é marcado como pago
+   * — é uma ação manual explícita do operador — mas a resposta traz
+   * `saida_pendente` com o motivo, para a saída ser emitida depois;
+   * sem saída não há título e não há baixa. A alternativa estrita
+   * (recusar a marcação enquanto a saída não sai) fica para decisão
+   * do Davi — ver PR #1.
+   */
   async markOrderPaid(user, id) {
     const raw = await AutoAtendimentoRepository.findOrder(id, user.company_id || null);
     if (!raw) {
       throw Object.assign(new Error("Pedido n?o encontrado."), { statusCode: 404 });
     }
+
+    // 1. Emite o doc. saída (converte reserva → saída no estoque e cria
+    //    o título a receber). Mesmo fallback do validateReceipt: sem
+    //    produção finalizada, emite com `sem_ordem_producao` e a decisão
+    //    registrada — aqui, a decisão é do operador ao marcar como pago.
+    let documentoSaida = null;
+    let saidaPendente = null;
+    let baixa = null;
+    try {
+      documentoSaida = await emitirSaidaDoPedido(user, id);
+    } catch (err) {
+      saidaPendente = { motivo: err.message || "Saída não emitida." };
+      console.error(
+        `[AutoAtendimento] Pedido #${id} marcado como pago, mas a saída ficou pendente:`,
+        err.message,
+      );
+    }
+    if (documentoSaida) {
+      baixa = await FinanceiroService.processaBaixaReceber({
+        companyId: user.company_id || null,
+        pedidoId: id,
+        origem: "autoatendimento",
+      });
+    }
+
+    // 2. Marca o pedido como pago (ação manual do operador).
     const updated = await AutoAtendimentoRepository.updateOrderPayment(id, {
       status_pagamento: "Pago",
       paid_at: new Date(),
       company_id: user.company_id || null,
     });
-    await FinanceiroService.markPaidForReference("pedido", id, user.company_id || null, {
-      origem: "autoatendimento",
-    });
     emitAutoatendimento("autoatendimento:payment", {
       order_id: id,
       status: "AUTORIZADO",
     });
-    return updated;
+    return {
+      ...updated,
+      documento_saida: documentoSaida,
+      saida_sem_producao: Boolean(
+        documentoSaida && documentoSaida.sem_ordem_producao,
+      ),
+      saida_pendente: saidaPendente,
+      baixa,
+    };
   },
 
   async summary(user) {

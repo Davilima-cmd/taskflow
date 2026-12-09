@@ -2,8 +2,11 @@
 // Financeiro: só cancelReceivableForOrder fica neste módulo. O título
 // a receber NÃO nasce mais do pedido: syncReceivableFromOrder foi
 // removido de createOrder/updateOrder/moveOrder — o financeiro nasce do
-// doc. saída (ver server/modules/documentos_saida/service.js). A chamada
-// do autoatendimento foi mantida de propósito (ver relatório do lote).
+// doc. saída (server/modules/documentos_saida/service.js chama
+// syncReceivableFromOrder na emissão). A chamada do autoatendimento
+// também foi removida no Passo 8: lá, o título nasce da saída emitida
+// quando o operador autoriza o comprovante (validateReceipt), não da
+// criação do pedido público.
 const FinanceiroService = require("../financeiro/service");
 const EstoqueService = require("../estoque/service");
 const EstoqueRepository = require("../estoque/repository");
@@ -181,32 +184,18 @@ async function reverterReservasPedido(user, taskId, companyId) {
 }
 
 const PedidosService = {
-  resolveFinancialStatus(task = {}) {
-    const pag = String(task.status_pagamento || "").toLowerCase();
-    const col = String(task.column_name || task.column_id || "").toLowerCase();
-    if (pag.includes("cancel")) return "CANCELADO";
-    const isPaid =
-      pag.includes("pago") ||
-      pag.includes("conclu") ||
-      pag.includes("entregue") ||
-      col.includes("conclu");
-    if (isPaid) return "PAGO";
-    if (task.due_date) {
-      const due = new Date(task.due_date);
-      if (!Number.isNaN(due.getTime()) && due < new Date()) {
-        return "ATRASADO";
-      }
-    }
-    return "PENDENTE";
-  },
-
-  summary(user, filters = {}) {
-    return buildResumoPedido({
-      total: Number(filters.total || 0),
-      pagos: Number(filters.pagos || 0),
-      pendentes: Number(filters.pendentes || 0),
-      atrasados: Number(filters.atrasados || 0),
-    });
+  // Removido na reconciliação: `resolveFinancialStatus` duplicava
+  // `resolveStatus` (financeiro/service.js) com regra divergente —
+  // marcava PAGO por "concluído/entregue" ou nome de coluna do kanban.
+  // Entrega/conclusão NÃO é pagamento: PAGO só existe por recebimento
+  // registrado (ver financeiro/service.js, `resolveStatus`). Quem
+  // precisava do status financeiro de um pedido usava o financeiro.
+  async summary(user, filters = {}) {
+    // Os filtros NÃO alimentam o resumo (o bug antigo): o resumo é
+    // calculado no banco. O parâmetro fica por compatibilidade.
+    void filters;
+    const counts = await PedidosRepository.summary(user.company_id || null);
+    return buildResumoPedido(counts);
   },
 
   async getBoard(user) {
@@ -290,10 +279,22 @@ const PedidosService = {
       company_id: companyId,
       product_id: payload.product_id || null,
       cliente: payload.cliente || payload.customer_name || "",
-      sabor: payload.sabor || "Outro",
+      // Campos de chocolate (Passo 9): opcionais, sem defaults. Antes,
+      // todo pedido nascia carimbado como chocolate (`sabor: "Outro"`,
+      // `tipo_casca: "Preto"`, `qtd_casca: 1`) mesmo quando o produto não
+      // era chocolate — e o `tipo` do produto (Passo 4) é o que diz se
+      // esses campos fazem sentido. NULL = não informado / não aplicável;
+      // o validador já aceita nulo e o kanban exibe vazio (ver Board.jsx).
+      sabor: payload.sabor || null,
       tamanho: payload.tamanho || "",
-      tipo_casca: payload.tipo_casca || "Preto",
-      qtd_casca: parseInt(payload.qtd_casca || "1", 10) || 1,
+      tipo_casca: payload.tipo_casca || null,
+      qtd_casca:
+        payload.qtd_casca !== undefined &&
+        payload.qtd_casca !== null &&
+        payload.qtd_casca !== "" &&
+        !Number.isNaN(parseInt(payload.qtd_casca, 10))
+          ? parseInt(payload.qtd_casca, 10)
+          : null,
       quantidade: parseInt(payload.quantidade || "1", 10) || 1,
       valor_unitario:
         parseFloat(payload.valor_unitario || payload.price || 0) || 0,
@@ -546,7 +547,6 @@ module.exports = {
   ...PedidosService,
   normalizePedidoPayload,
   buildResumoPedido,
-  resolveFinancialStatus: PedidosService.resolveFinancialStatus,
   reverterReservasPedido,
   reavaliarPedidosAguardandoEstoque: PedidosService.reavaliarPedidosAguardandoEstoque,
 };
