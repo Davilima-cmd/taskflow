@@ -157,13 +157,15 @@ const AutoAtendimentoService = {
     });
 
     if (finalStatus === "AUTORIZADO") {
-      const raw = await AutoAtendimentoRepository.findOrder(receipt.order_id, user.company_id || null);
-      if (raw) {
-        await FinanceiroService.syncReceivableFromOrder(
-          { ...raw, status_pagamento: "Pago" },
-          user.company_id || null,
-        );
-      }
+      // Comprovante validado = pagamento confirmado: baixa de verdade
+      // (registro em `recebimentos`), não mais via string "Pago" em
+      // syncReceivableFromOrder — resolveStatus não marca PAGO por
+      // status desde a separação entrega/pagamento.
+      await FinanceiroService.processaBaixaReceber({
+        companyId: user.company_id || null,
+        pedidoId: receipt.order_id,
+        origem: "autoatendimento",
+      });
     }
 
     wsHub.emit("autoatendimento:receipt-validated", {
@@ -184,7 +186,9 @@ const AutoAtendimentoService = {
       paid_at: new Date(),
       company_id: user.company_id || null,
     });
-    await FinanceiroService.markPaidForReference("pedido", id, user.company_id || null);
+    await FinanceiroService.markPaidForReference("pedido", id, user.company_id || null, {
+      origem: "autoatendimento",
+    });
     wsHub.emit("autoatendimento:payment", {
       order_id: id,
       status: "AUTORIZADO",
