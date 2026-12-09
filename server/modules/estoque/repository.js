@@ -38,6 +38,11 @@ const EstoqueRepository = {
       sqlText += ` AND (p.name LIKE $${params.length - 2} OR p.description LIKE $${params.length - 1} OR p.category LIKE $${params.length})`;
     }
 
+    if (filters.tipo) {
+      params.push(String(filters.tipo).trim().toLowerCase());
+      sqlText += ` AND p.tipo = $${params.length}`;
+    }
+
     sqlText += " ORDER BY p.name ASC";
     const { rows } = await db.query(sqlText, params);
     return rows;
@@ -55,8 +60,8 @@ const EstoqueRepository = {
   async createProduto(data) {
     const companyId = requireCompanyId(data.company_id, "criar produto");
     const { rows } = await db.query(
-      `INSERT INTO products (name, description, price, category, image_url, company_id, sku, unidade, preco_custo, preco_venda, estoque_minimo, status, observacoes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+      `INSERT INTO products (name, description, price, category, image_url, company_id, sku, unidade, preco_custo, preco_venda, estoque_minimo, status, observacoes, tipo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
       [
         String(data.name || data.nome || "").trim(),
         data.description || data.observacoes || "",
@@ -71,6 +76,7 @@ const EstoqueRepository = {
         Number(data.estoque_minimo || 0),
         data.status || "ativo",
         data.observacoes ?? null,
+        String(data.tipo || "produzido").trim().toLowerCase() || "produzido",
       ],
     );
     return rows[0];
@@ -83,6 +89,7 @@ const EstoqueRepository = {
       "description",
       "price",
       "category",
+      "image_url",
       "sku",
       "unidade",
       "preco_custo",
@@ -90,6 +97,7 @@ const EstoqueRepository = {
       "estoque_minimo",
       "status",
       "observacoes",
+      "tipo",
     ];
     const sets = [];
     const params = [];
@@ -472,6 +480,7 @@ const EstoqueRepository = {
       ],
     );
   },
+
 };
 
 module.exports = EstoqueRepository;

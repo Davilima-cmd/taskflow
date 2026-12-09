@@ -34,8 +34,8 @@ const CatalogoRepository = {
   async createProduct(data) {
     const scope = requireCompanyId(data.company_id, "criar produto do catalogo");
     const { rows } = await db.query(
-      `INSERT INTO products (name, description, price, category, image_url, company_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      `INSERT INTO products (name, description, price, category, image_url, company_id, tipo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [
         String(data.name || "").trim(),
         data.description || "",
@@ -43,6 +43,7 @@ const CatalogoRepository = {
         data.category || "",
         data.image_url || null,
         scope,
+        String(data.tipo || "produzido").trim().toLowerCase() || "produzido",
       ],
     );
     return rows[0];
@@ -50,7 +51,7 @@ const CatalogoRepository = {
 
   async updateProduct(id, companyId, data) {
     const scope = requireCompanyId(companyId, "atualizar produto do catalogo");
-    const fields = ["name", "description", "price", "category", "image_url"];
+    const fields = ["name", "description", "price", "category", "image_url", "tipo"];
     const sets = [];
     const params = [];
     fields.forEach((field) => {

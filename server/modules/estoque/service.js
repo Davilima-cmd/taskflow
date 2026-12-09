@@ -4,17 +4,28 @@ const ApprovalService = require("../infraestrutura/approval/service");
 const EventBus = require("../_events");
 const { requireCompany } = require("../../utils/tenant");
 const { buildPurchaseSuggestion, TIPOS_VALIDOS } = require("./domain");
-
+const { normalizeTipoProduto } = require("./tiposProduto");
 function normalizeProdutoPayload(payload = {}) {
   const nome = String(payload.nome || payload.name || "").trim();
   const unidade =
     String(payload.unidade || payload.unidade_medida || "UN").trim() || "UN";
   const observacoes = payload.observacoes
     ? String(payload.observacoes).trim()
-    : null;
+    : payload.description !== undefined
+      ? String(payload.description || "").trim() || null
+      : null;
+  const description =
+    payload.description !== undefined
+      ? String(payload.description || "").trim()
+      : observacoes || "";
 
   return {
     nome,
+    // Aliases canônicos: o cadastro unificado (estoque + catálogo) grava
+    // sempre pelos mesmos campos — `name`/`description`/`price` são o
+    // que o repositório persiste; `nome`/`observacoes`/`preco_venda`
+    // são os nomes usados pelo ERP.
+    name: nome,
     unidade,
     status: String(payload.status || "ativo").trim() || "ativo",
     sku: payload.sku || payload.codigo || null,
@@ -25,8 +36,17 @@ function normalizeProdutoPayload(payload = {}) {
     preco_venda: Number(
       payload.preco_venda ?? payload.preco_venda_unitario ?? payload.price ?? 0,
     ),
+    price: Number(
+      payload.preco_venda ?? payload.preco_venda_unitario ?? payload.price ?? 0,
+    ),
     estoque_minimo: Number(payload.estoque_minimo ?? payload.min_stock ?? 0),
     observacoes,
+    description,
+    category: String(
+      payload.category || payload.categoria || payload.status || "Geral",
+    ).trim(),
+    image_url: payload.image_url ?? null,
+    tipo: normalizeTipoProduto(payload.tipo ?? payload.product_type ?? null),
   };
 }
 
@@ -127,9 +147,11 @@ const EstoqueService = {
       ...data,
       company_id: companyId,
       name: data.nome,
-      description: data.observacoes || "",
+      description: data.description,
       price: data.preco_venda,
-      category: data.status || "Geral",
+      category: data.category,
+      image_url: data.image_url,
+      tipo: data.tipo,
       codigo: payload.codigo || payload.sku || null,
     });
 
@@ -141,6 +163,7 @@ const EstoqueService = {
       module: "estoque",
       new_values: {
         nome: data.nome,
+        tipo: data.tipo,
         preco_custo: data.preco_custo,
         preco_venda: data.preco_venda,
         estoque_minimo: data.estoque_minimo,
@@ -168,6 +191,7 @@ const EstoqueService = {
     const changes = AuditService.diff(
       {
         nome: current.name,
+        tipo: current.tipo,
         preco_custo: current.preco_custo,
         preco_venda: current.preco_venda,
         estoque_minimo: current.estoque_minimo,
@@ -175,6 +199,7 @@ const EstoqueService = {
       },
       {
         nome: next.nome,
+        tipo: next.tipo,
         preco_custo: next.preco_custo,
         preco_venda: next.preco_venda,
         estoque_minimo: next.estoque_minimo,
@@ -289,6 +314,7 @@ const EstoqueService = {
       itens: sugestoes,
     };
   },
+
 
   /**
    * Registra o movimento e atualiza o saldo na mesma transação,
