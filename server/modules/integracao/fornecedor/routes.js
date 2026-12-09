@@ -3,7 +3,16 @@ const FornecedorController = require('./controller');
 const {
   requireAuth,
   requireCompany,
+  requirePermission,
 } = require('../../../middleware/requireAuth');
+
+// Passo 6: fornecedor exige permissão, como as rotas de cliente em
+// integracao/routes.js. COMPRADOR e FINANCEIRO têm visualizar/criar/editar
+// no pacote do cargo; remover é só ADMIN (via "*").
+const canView = requirePermission('integracao.fornecedor.visualizar');
+const canCreate = requirePermission('integracao.fornecedor.criar');
+const canEdit = requirePermission('integracao.fornecedor.editar');
+const canRemove = requirePermission('integracao.fornecedor.remover');
 
 const router = express.Router();
 
@@ -15,7 +24,7 @@ router.use(requireCompany);
  * POST /api/integracao/fornecedor
  * Create a new fornecedor
  */
-router.post('/', async (req, res) => {
+router.post('/', canCreate, async (req, res) => {
   await FornecedorController.create(req, res);
 });
 
@@ -23,7 +32,7 @@ router.post('/', async (req, res) => {
  * GET /api/integracao/fornecedor
  * List fornecedores (paginated, with search)
  */
-router.get('/', async (req, res) => {
+router.get('/', canView, async (req, res) => {
   await FornecedorController.list(req, res);
 });
 
@@ -31,7 +40,7 @@ router.get('/', async (req, res) => {
  * GET /api/integracao/fornecedor/:id
  * Get fornecedor by ID
  */
-router.get('/:id', async (req, res) => {
+router.get('/:id', canView, async (req, res) => {
   await FornecedorController.getById(req, res);
 });
 
@@ -39,7 +48,7 @@ router.get('/:id', async (req, res) => {
  * PATCH /api/integracao/fornecedor/:id
  * Update fornecedor
  */
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', canEdit, async (req, res) => {
   await FornecedorController.update(req, res);
 });
 
@@ -47,7 +56,7 @@ router.patch('/:id', async (req, res) => {
  * DELETE /api/integracao/fornecedor/:id
  * Soft delete fornecedor
  */
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', canRemove, async (req, res) => {
   await FornecedorController.delete(req, res);
 });
 
