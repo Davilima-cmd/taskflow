@@ -669,6 +669,112 @@ const EstoqueRepository = {
     return rowCount > 0;
   },
 
+  // ==========================================================================
+  // Reprocessamento de estoque (Passo 4): saldos refeitos dos movimentos.
+  // ==========================================================================
+
+  /**
+   * Recalcula `saldos_estoque` a partir de `movimentos_estoque` (tudo ou
+   * um produto/depósito). A trava é dupla: sp_getapplock (entre
+   * instâncias, dono = transação) + a trava em memória do service
+   * (nesta instância). Só os saldos divergentes são regravados; o
+   * retorno traz o antes/depois de cada saldo avaliado.
+   */
+  async reprocessarEstoque(companyId, { produtoId = null, armazemId = null } = {}) {
+    const scope = requireCompanyId(companyId, "reprocessar estoque");
+    const {
+      recomputeSaldos,
+      diffSaldos,
+      buildReprocessamentoLockKey,
+    } = require("./reprocessamento");
+    const lockKey = buildReprocessamentoLockKey(scope, produtoId, armazemId);
+
+    return db.transaction(async ({ query }) => {
+      const lockRes = await query(
+        `DECLARE @r INT;
+         EXEC @r = sp_getapplock @Resource = $1, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;
+         SELECT @r AS r`,
+        [lockKey],
+      );
+      const lockResult = Number(lockRes.rows[0] && lockRes.rows[0].r);
+      if (lockResult < 0) {
+        throw Object.assign(
+          new Error(
+            "Já existe um reprocessamento de estoque em andamento para este escopo. Tente novamente em instantes.",
+          ),
+          { statusCode: 409 },
+        );
+      }
+
+      const params = [scope];
+      let sqlMovimentos = `SELECT id, product_id, armazem_id, armazem_destino_id, tipo, quantidade
+        FROM movimentos_estoque WHERE company_id = $1`;
+      if (produtoId) {
+        params.push(Number(produtoId));
+        sqlMovimentos += ` AND product_id = $${params.length}`;
+      }
+      if (armazemId) {
+        params.push(Number(armazemId));
+        sqlMovimentos += ` AND armazem_id = $${params.length}`;
+      }
+      sqlMovimentos += " ORDER BY id ASC";
+      const { rows: movimentos } = await query(sqlMovimentos, params);
+
+      const { saldos: calculados, ignorados } = recomputeSaldos(movimentos);
+
+      const paramsSaldos = [scope];
+      let sqlSaldos = `SELECT product_id, armazem_id, quantity, reserved_quantity, available_quantity
+        FROM saldos_estoque WHERE company_id = $1 AND deleted_at IS NULL`;
+      if (produtoId) {
+        paramsSaldos.push(Number(produtoId));
+        sqlSaldos += ` AND product_id = $${paramsSaldos.length}`;
+      }
+      if (armazemId) {
+        paramsSaldos.push(Number(armazemId));
+        sqlSaldos += ` AND armazem_id = $${paramsSaldos.length}`;
+      }
+      const { rows: atuais } = await query(sqlSaldos, paramsSaldos);
+
+      const divergencias = diffSaldos(calculados, atuais);
+
+      let corrigidos = 0;
+      for (const divergencia of divergencias) {
+        if (!divergencia.divergente) continue;
+        const { rows: prodRows } = await query(
+          `SELECT COALESCE(estoque_minimo, 0) AS estoque_minimo FROM products
+            WHERE id = $1 AND company_id = $2`,
+          [divergencia.product_id, scope],
+        );
+        const minStock = prodRows[0]
+          ? Number(prodRows[0].estoque_minimo || 0)
+          : 0;
+        const saldoAtual = await this._loadSaldo(
+          query,
+          scope,
+          divergencia.product_id,
+          divergencia.armazem_id,
+        );
+        await this._saveSaldo(query, {
+          companyId: scope,
+          produtoId: divergencia.product_id,
+          armazemId: divergencia.armazem_id,
+          saldoAtual,
+          proximo: divergencia.depois,
+          minStock,
+        });
+        corrigidos += 1;
+      }
+
+      return {
+        escopo: { produto_id: produtoId, armazem_id: armazemId },
+        movimentos_reprocessados: movimentos.length,
+        movimentos_ignorados: ignorados,
+        saldos_avaliados: divergencias.length,
+        saldos_corrigidos: corrigidos,
+        divergencias,
+      };
+    });
+  },
 };
 
 module.exports = EstoqueRepository;

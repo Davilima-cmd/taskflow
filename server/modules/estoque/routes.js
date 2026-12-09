@@ -21,6 +21,7 @@ const canMove = requirePermission("estoque.movimento.criar");
 const canViewBalanco = requirePermission("estoque.balanco.visualizar");
 const canCreateBalanco = requirePermission("estoque.balanco.criar");
 const canApplyBalanco = requirePermission("estoque.balanco.aplicar");
+const canReprocess = requirePermission("estoque.reprocessar");
 
 // Rotas fixas antes das dinâmicas (:id)
 router.get("/produtos", canViewProduct, (req, res) => controller.listProdutos(req, res));
@@ -53,6 +54,11 @@ router.get("/movimentos", canViewBalance, (req, res) =>
 );
 router.post("/movimentos", canMove, (req, res) =>
   controller.registrarMovimento(req, res),
+);
+
+// Reprocessamento: recalcula os saldos a partir dos movimentos.
+router.post("/reprocessar", canReprocess, (req, res) =>
+  controller.reprocessarEstoque(req, res),
 );
 
 // Balanço (contagem → conferência → aplicação). Rotas fixas antes de :id.

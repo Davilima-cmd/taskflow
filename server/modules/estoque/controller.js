@@ -129,6 +129,18 @@ class EstoqueController {
     }
   }
 
+  async reprocessarEstoque(req, res) {
+    try {
+      return res.json(
+        await EstoqueService.reprocessarEstoque(req.user, req.body || {}),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao reprocessar o estoque." });
+    }
+  }
+
   async listBalancos(req, res) {
     try {
       return res.json(
