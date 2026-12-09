@@ -1,4 +1,9 @@
 ﻿const PedidosRepository = require("./repository");
+// Financeiro: só cancelReceivableForOrder fica neste módulo. O título
+// a receber NÃO nasce mais do pedido: syncReceivableFromOrder foi
+// removido de createOrder/updateOrder/moveOrder — o financeiro nasce do
+// doc. saída (ver server/modules/documentos_saida/service.js). A chamada
+// do autoatendimento foi mantida de propósito (ver relatório do lote).
 const FinanceiroService = require("../financeiro/service");
 const EstoqueService = require("../estoque/service");
 const EstoqueRepository = require("../estoque/repository");
@@ -332,7 +337,6 @@ const PedidosService = {
       await PedidosRepository.setAguardandoEstoque(task.id, companyId, true);
     }
 
-    await FinanceiroService.syncReceivableFromOrder(task, companyId);
 
     return PedidosRepository.findTask(task.id, companyId);
   },
@@ -390,7 +394,6 @@ const PedidosService = {
       payload.title ? `Pedido atualizado: ${payload.title}` : "Pedido atualizado",
     );
 
-    await FinanceiroService.syncReceivableFromOrder(updated, companyId);
 
     return PedidosRepository.findTask(id, companyId);
   },
@@ -431,7 +434,6 @@ const PedidosService = {
         "Pedido cancelado — reservas de estoque revertidas",
       );
     }
-    await FinanceiroService.syncReceivableFromOrder(moved, companyId);
     return moved;
   },
 
@@ -535,3 +537,4 @@ module.exports = {
   reverterReservasPedido,
   reavaliarPedidosAguardandoEstoque: PedidosService.reavaliarPedidosAguardandoEstoque,
 };
+
