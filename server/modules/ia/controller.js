@@ -1,5 +1,6 @@
 const IaService = require("./service");
 const { SUPPORTED_QUESTIONS } = require("./service");
+const piloto = require("./piloto");
 
 class IaController {
   /** POST /api/ia/consulta  { pergunta } */
@@ -42,6 +43,28 @@ class IaController {
       perguntas_suportadas: SUPPORTED_QUESTIONS,
       exemplo: { pergunta: "Quanto tenho a pagar nos próximos 30 dias?" },
     });
+  }
+
+  /**
+   * GET /api/ia/alerta-compra — piloto do passo 8: alerta diário de
+   * produtos acabando com sugestão de compra (Groq opcional; sem chave,
+   * o alerta determinístico segue em modo degradado — ver piloto.js).
+   * O piloto só alerta e sugere: nunca cria pedido, baixa ou move estoque.
+   */
+  async alertaCompra(req, res) {
+    try {
+      return res.json(
+        await piloto.alertaCompra(req.user, {
+          company_id: req.query.company_id,
+          dias: req.query.dias,
+          prazo_reposicao_dias: req.query.prazo_reposicao_dias,
+        }),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao gerar o alerta de compra." });
+    }
   }
 }
 

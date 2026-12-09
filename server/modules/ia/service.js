@@ -386,6 +386,27 @@ const IaService = {
       perguntas_suportadas: SUPPORTED_QUESTIONS,
     };
   },
+
+  /**
+   * Dados determinísticos do piloto de IA (passo 8): produtos acabando +
+   * sugestão de compra. Não chama nenhum modelo — é a base que o piloto
+   * (`./piloto.js`) usa com ou sem Groq. Reaproveita os handlers do Q&A
+   * (`produtos_acabando` e `sugestao_compra`, que usam
+   * `buildPurchaseSuggestion` do estoque).
+   */
+  async dadosAlertaCompra(user, options = {}) {
+    const companyId = requireTenantScope(
+      user,
+      options.company_id,
+      "consultar o alerta de compra",
+    );
+    const dias = Math.max(1, Number(options.dias || options.janela_dias || 30));
+    const [produtos_acabando, sugestao_compra] = await Promise.all([
+      HANDLERS.produtos_acabando(companyId),
+      HANDLERS.sugestao_compra(companyId, dias, options),
+    ]);
+    return { produtos_acabando, sugestao_compra, periodo: { dias } };
+  },
 };
 
 module.exports = {
