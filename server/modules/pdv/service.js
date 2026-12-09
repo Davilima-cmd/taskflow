@@ -1,5 +1,6 @@
 const PdvRepository = require("./repository");
 const PedidosService = require("../pedidos/service");
+const FinanceiroService = require("../financeiro/service");
 const EventBus = require("../_events");
 
 function normalizePdvPayload(payload = {}) {
@@ -119,27 +120,25 @@ const PdvService = {
       vendedor: payload.seller_name || "",
       items,
       forma_pagamento: payload.forma_pagamento || "",
-      status_pagamento: payload.status_pagamento || "Pago",
+      // A venda NÃO nasce paga: sem prova de pagamento, o recebível nasce
+      // PENDENTE (syncReceivableFromOrder) e só vira PAGO por recebimento
+      // registrado (payOrder / listener `pedido_pago`). O checkout não
+      // sabe se o pagamento aconteceu — só recebe uma string.
+      status_pagamento: payload.status_pagamento || "Pendente",
       description: payload.description || "",
       source: "pdv",
       company_id: user.company_id || null,
     });
 
-    // Emit event for other modules (e.g., Financeiro) to handle payment
-    if (
-      payload.status_pagamento === undefined ||
-      String(payload.status_pagamento || "")
-        .toLowerCase()
-        .includes("pago")
-    ) {
-      EventBus.emit("pdv_venda_realizada", {
-        pedido_id: order.id,
-        company_id: user.company_id || null,
-        amount: order.total_venda || 0,
-        customer_id: payload.customer_id || null,
-        timestamp: new Date().toISOString(),
-      });
-    }
+    // A venda aconteceu; o pagamento, não necessariamente. O evento
+    // informa a venda realizada, sem afirmar pagamento.
+    EventBus.emit("pdv_venda_realizada", {
+      pedido_id: order.id,
+      company_id: user.company_id || null,
+      amount: order.total_venda || 0,
+      customer_id: payload.customer_id || null,
+      timestamp: new Date().toISOString(),
+    });
 
     return order;
   },
@@ -150,6 +149,25 @@ const PdvService = {
       status_pagamento: "Pago",
       paid_at: new Date(),
     });
+
+    // Recebimento de verdade: registra a baixa no financeiro (tabela
+    // `recebimentos`) em vez de herdar "Pago" por string de status.
+    // Sem recebível para o pedido, processaBaixaReceber só loga e
+    // retorna null. A falha da baixa não desfaz o pagamento registrado
+    // no pedido: ela é logada para conciliação manual (mark-paid).
+    try {
+      await FinanceiroService.processaBaixaReceber({
+        companyId,
+        pedidoId: id,
+        origem: "pdv",
+        forma_pagamento: updated.forma_pagamento || "",
+      });
+    } catch (err) {
+      console.error(
+        "[PDV] payOrder: pedido marcado como pago, mas a baixa no financeiro falhou:",
+        err.message,
+      );
+    }
 
     // Emit event for Financeiro module to process payment
     EventBus.emit("pdv_pedido_pago", {
