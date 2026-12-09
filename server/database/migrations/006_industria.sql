@@ -39,7 +39,7 @@
 --   versao:     incrementada a cada nova ficha ativa do mesmo produto
 --   ativa:      só uma ficha ativa por produto (regra de serviço)
 -- ----------------------------------------------------------------------------
-IF OBJECT_ID(Ndbo.fichas_tecnicas, NU) IS NULL
+IF OBJECT_ID(N'dbo.fichas_tecnicas', N'U') IS NULL
 BEGIN
   CREATE TABLE fichas_tecnicas (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -57,7 +57,7 @@ BEGIN
   );
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_fichas_tecnicas_produto)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_fichas_tecnicas_produto')
 BEGIN
   CREATE INDEX idx_fichas_tecnicas_produto
     ON fichas_tecnicas (company_id, produto_id, ativa, deleted_at);
@@ -67,7 +67,7 @@ END;
 -- Tabela ficha_tecnica_insumos
 --   quantidade_por_unidade: quanto do insumo vai em UMA unidade do produto
 -- ----------------------------------------------------------------------------
-IF OBJECT_ID(Ndbo.ficha_tecnica_insumos, NU) IS NULL
+IF OBJECT_ID(N'dbo.ficha_tecnica_insumos', N'U') IS NULL
 BEGIN
   CREATE TABLE ficha_tecnica_insumos (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -83,7 +83,7 @@ BEGIN
   );
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_ficha_tecnica_insumos_ficha)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_ficha_tecnica_insumos_ficha')
 BEGIN
   CREATE INDEX idx_ficha_tecnica_insumos_ficha
     ON ficha_tecnica_insumos (ficha_tecnica_id, insumo_produto_id);
@@ -97,7 +97,7 @@ END;
 --   quantidade_finalizada: contador alimentado pelos apontamentos
 --   status:               ABERTA, EM_PRODUCAO, FINALIZADA, CANCELADA
 -- ----------------------------------------------------------------------------
-IF OBJECT_ID(Ndbo.ordens_producao, NU) IS NULL
+IF OBJECT_ID(N'dbo.ordens_producao', N'U') IS NULL
 BEGIN
   CREATE TABLE ordens_producao (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -106,7 +106,7 @@ BEGIN
     produto_id INT NOT NULL,
     quantidade DECIMAL(18,2) NOT NULL DEFAULT 0,
     quantidade_finalizada DECIMAL(18,2) NOT NULL DEFAULT 0,
-    status VARCHAR(20) NOT NULL DEFAULT ABERTA,
+    status VARCHAR(20) NOT NULL DEFAULT 'ABERTA',
     observacoes NVARCHAR(MAX) NULL,
     created_at DATETIME NOT NULL DEFAULT GETDATE(),
     updated_at DATETIME NOT NULL DEFAULT GETDATE(),
@@ -117,19 +117,19 @@ BEGIN
   );
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_ordens_producao_status)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_ordens_producao_status')
 BEGIN
   CREATE INDEX idx_ordens_producao_status
     ON ordens_producao (company_id, status, deleted_at);
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_ordens_producao_pedido)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_ordens_producao_pedido')
 BEGIN
   CREATE INDEX idx_ordens_producao_pedido
     ON ordens_producao (company_id, pedido_id, deleted_at);
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_ordens_producao_produto)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_ordens_producao_produto')
 BEGIN
   CREATE INDEX idx_ordens_producao_produto
     ON ordens_producao (company_id, produto_id, deleted_at);
@@ -141,7 +141,7 @@ END;
 --   quantidade_necessaria = quantidade restante × ficha técnica;
 --   quantidade_disponivel / quantidade_falta = estoque no momento.
 -- ----------------------------------------------------------------------------
-IF OBJECT_ID(Ndbo.ordem_producao_insumos, NU) IS NULL
+IF OBJECT_ID(N'dbo.ordem_producao_insumos', N'U') IS NULL
 BEGIN
   CREATE TABLE ordem_producao_insumos (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -158,7 +158,7 @@ BEGIN
   );
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_ordem_producao_insumos_ordem)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_ordem_producao_insumos_ordem')
 BEGIN
   CREATE INDEX idx_ordem_producao_insumos_ordem
     ON ordem_producao_insumos (ordem_producao_id, insumo_produto_id);
@@ -171,7 +171,7 @@ END;
 --   (a checagem do doc. saída soma esta coluna por produto; ver
 --   verificarOrdemProducao em documentos_saida/service.js)
 -- ----------------------------------------------------------------------------
-IF OBJECT_ID(Ndbo.apontamentos_producao, NU) IS NULL
+IF OBJECT_ID(N'dbo.apontamentos_producao', N'U') IS NULL
 BEGIN
   CREATE TABLE apontamentos_producao (
     id INT IDENTITY(1,1) PRIMARY KEY,
@@ -189,7 +189,7 @@ BEGIN
   );
 END;
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = Nidx_apontamentos_producao_ordem)
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'idx_apontamentos_producao_ordem')
 BEGIN
   CREATE INDEX idx_apontamentos_producao_ordem
     ON apontamentos_producao (ordem_producao_id, created_at);
@@ -200,7 +200,7 @@ END;
 --   A coluna existe desde a 005 (anulável, sem FK porque a Indústria ainda
 --   não existia). Agora a tabela existe: liga as duas.
 -- ----------------------------------------------------------------------------
-IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = NFK_documentos_saida_ordem_producao)
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_documentos_saida_ordem_producao')
 BEGIN
   ALTER TABLE documentos_saida
     ADD CONSTRAINT FK_documentos_saida_ordem_producao
