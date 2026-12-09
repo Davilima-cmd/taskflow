@@ -26,6 +26,8 @@ const dashboardRoutes = require("./modules/dashboard");
 const pedidosRoutes = require("./modules/pedidos");
 const financeiroRoutes = require("./modules/financeiro");
 const faturamentoRoutes = require("./modules/faturamento");
+const documentosSaidaRoutes = require("./modules/documentos_saida");
+const orcamentosRoutes = require("./modules/orcamentos");
 const comprasRoutes = require("./modules/compras");
 const catalogoRoutes = require("./modules/catalogo");
 const vendedoresRoutes = require("./modules/vendedores");
@@ -114,6 +116,8 @@ app.use("/api/tasks", pedidosRoutes);
 app.use("/api/finance", financeiroRoutes);
 app.use("/api/financeiro", financeiroRoutes);
 app.use("/api/faturamento", faturamentoRoutes);
+app.use("/api/documentos-saida", documentosSaidaRoutes);
+app.use("/api/orcamentos", orcamentosRoutes);
 app.use("/api/compras", comprasRoutes);
 app.use("/api/products", catalogoRoutes);
 app.use("/api/catalogo", catalogoRoutes);
@@ -331,3 +335,4 @@ app.use("/api", (req, res) => {
 app.use(errorHandler);
 
 module.exports = { app, server, io, db, JWT_SECRET, PORT, initDb, closeDb };
+
