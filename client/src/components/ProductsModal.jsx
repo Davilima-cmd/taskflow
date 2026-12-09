@@ -15,11 +15,22 @@ const parsePrice = (value) => {
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
+// Tipos de produto (Passo 4) — mesma lista de
+// server/modules/estoque/tiposProduto.js e da migration 007.
+const TIPOS_PRODUTO = [
+  { value: "produzido", label: "Produto produzido" },
+  { value: "materia_prima", label: "Matéria-prima" },
+  { value: "insumo", label: "Insumo" },
+  { value: "mercadoria", label: "Mercadoria (revenda)" },
+  { value: "outro", label: "Outro" },
+];
+
 export default function ProductsModal({ open, editing, categories = [], onClose, onSubmit }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState("");
+  const [tipo, setTipo] = useState("produzido");
   const [newCategory, setNewCategory] = useState("");
   const [stock, setStock] = useState("0");
   const [imageFile, setImageFile] = useState(null);
@@ -37,6 +48,7 @@ export default function ProductsModal({ open, editing, categories = [], onClose,
       setDescription(editing.description || "");
       setPrice(editing.price ?? editing.valor ?? editing.preco ?? "");
       setCategory(editing.category || editing.categoria || "");
+      setTipo(editing.tipo || "produzido");
       setStock(String(editing.stock_quantity ?? editing.estoque ?? 0));
       setImagePreview(editing.image || editing.image_url || editing.foto || "");
     } else {
@@ -44,6 +56,7 @@ export default function ProductsModal({ open, editing, categories = [], onClose,
       setDescription("");
       setPrice("");
       setCategory("");
+      setTipo("produzido");
       setStock("0");
       setImagePreview("");
     }
@@ -82,6 +95,7 @@ export default function ProductsModal({ open, editing, categories = [], onClose,
       body.append("name", name.trim());
       body.append("description", description.trim());
       body.append("price", String(parsePrice(price)));
+      body.append("tipo", tipo);
       const finalCategory = (newCategory.trim() || category.trim()).toString();
       if (finalCategory) body.append("category", finalCategory);
       body.append("stock_quantity", String(parseInt(stock, 10) || 0));
@@ -170,6 +184,16 @@ export default function ProductsModal({ open, editing, categories = [], onClose,
         </div>
 
         <div className="pm-row" style={{ marginTop: 12 }}>
+          <label className="so-field">
+            <span>Tipo *</span>
+            <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {TIPOS_PRODUTO.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="so-field">
             <span>Categoria</span>
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
