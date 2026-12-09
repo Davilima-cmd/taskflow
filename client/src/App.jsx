@@ -22,6 +22,13 @@ import AutoAtendimento from './pages/AutoAtendimento.jsx';
 import Settings from './pages/Settings.jsx';
 import UserControl from './pages/UserControl.jsx';
 import SelfOrder from './pages/SelfOrder.jsx';
+// Páginas montadas na reconciliação (Passos 4, 5 e 7): o código das
+// páginas já existia; faltavam as rotas (e os itens de menu no Sidebar).
+import Balanco from './pages/Balanco.jsx';
+import Conciliacao from './pages/Conciliacao.jsx';
+import RelatoriosFinanceiros from './pages/RelatoriosFinanceiros.jsx';
+import Cozinha from './pages/Cozinha.jsx';
+import Motorista from './pages/Motorista.jsx';
 
 // Componente para proteger rotas autenticadas
 function ProtectedRoute({ children }) {
@@ -80,6 +87,11 @@ function Shell() {
               <Route path="/users" element={<UserControl />} />
               <Route path="/financeiro" element={<Financeiro />} />
               <Route path="/finance" element={<Navigate to="/financeiro" replace />} />
+              <Route path="/financeiro/conciliacao" element={<Conciliacao />} />
+              <Route path="/financeiro/relatorios" element={<RelatoriosFinanceiros />} />
+              <Route path="/balanco" element={<Balanco />} />
+              <Route path="/cozinha" element={<Cozinha />} />
+              <Route path="/motorista" element={<Motorista />} />
               <Route path="/settings" element={<Settings />} />
               {/* Rotas legadas removidas (Fase 1) */}
               <Route path="/docs" element={<Navigate to="/" replace />} />
