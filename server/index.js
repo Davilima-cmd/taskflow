@@ -29,6 +29,7 @@ const faturamentoRoutes = require("./modules/faturamento");
 const documentosSaidaRoutes = require("./modules/documentos_saida");
 const orcamentosRoutes = require("./modules/orcamentos");
 const industriaRoutes = require("./modules/industria");
+const omsRoutes = require("./modules/oms");
 const comprasRoutes = require("./modules/compras");
 const catalogoRoutes = require("./modules/catalogo");
 const vendedoresRoutes = require("./modules/vendedores");
@@ -120,6 +121,7 @@ app.use("/api/faturamento", faturamentoRoutes);
 app.use("/api/documentos-saida", documentosSaidaRoutes);
 app.use("/api/orcamentos", orcamentosRoutes);
 app.use("/api/industria", industriaRoutes);
+app.use("/api/oms", omsRoutes);
 app.use("/api/compras", comprasRoutes);
 app.use("/api/products", catalogoRoutes);
 app.use("/api/catalogo", catalogoRoutes);
@@ -181,12 +183,30 @@ function chatRoom(companyId, channel) {
   return `company:${companyId}:chat:${normalizedChannel}`;
 }
 
+// Sala do OMS (Passo 7): mesma isolação por empresa do chat. O módulo
+// OMS emite `oms:*` nela (ver server/modules/oms/service.js, emitirOms)
+// e as telas Cozinha/Motorista entram com `socket.emit("oms:join")`.
+function omsRoom(companyId) {
+  return `company:${companyId}:oms`;
+}
+
 io.on("connection", (socket) => {
   socket.on("join", (channel) => {
     try {
       socket.join(chatRoom(socket.user.company_id, channel));
     } catch (err) {
       console.error("[socket.join]:", err.message);
+    }
+  });
+
+  // OMS (Passo 7): entra na sala da empresa para receber `oms:*`
+  // (entrega atualizada, rota criada, separação concluída). Sem este
+  // handler as telas Cozinha/Motorista só recebem o polling de 30 s.
+  socket.on("oms:join", () => {
+    try {
+      socket.join(omsRoom(socket.user.company_id));
+    } catch (err) {
+      console.error("[socket.oms:join]:", err.message);
     }
   });
 
