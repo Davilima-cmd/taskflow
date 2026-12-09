@@ -1,4 +1,5 @@
 const EstoqueService = require("./service");
+const BalancoService = require("./balancoService");
 
 class EstoqueController {
   async listProdutos(req, res) {
@@ -125,6 +126,95 @@ class EstoqueController {
       return res
         .status(error.statusCode || 500)
         .json({ error: error.message || "Erro ao gerar sugestão de compra." });
+    }
+  }
+
+  async listBalancos(req, res) {
+    try {
+      return res.json(
+        await BalancoService.listBalancos(req.user, req.query || {}),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao listar balanços." });
+    }
+  }
+
+  async getBalanco(req, res) {
+    try {
+      return res.json(
+        await BalancoService.getBalanco(req.user, req.params.id),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao consultar balanço." });
+    }
+  }
+
+  async createBalanco(req, res) {
+    try {
+      return res
+        .status(201)
+        .json(await BalancoService.createBalanco(req.user, req.body));
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao criar balanço." });
+    }
+  }
+
+  async conferirBalanco(req, res) {
+    try {
+      return res.json(
+        await BalancoService.conferirBalanco(req.user, req.params.id),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao conferir balanço." });
+    }
+  }
+
+  async aplicarBalanco(req, res) {
+    try {
+      return res.json(
+        await BalancoService.aplicarBalanco(req.user, req.params.id),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao aplicar balanço." });
+    }
+  }
+
+  async cancelarBalanco(req, res) {
+    try {
+      return res.json(
+        await BalancoService.cancelarBalanco(req.user, req.params.id),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao cancelar balanço." });
+    }
+  }
+
+  async atualizarItemBalanco(req, res) {
+    try {
+      return res.json(
+        await BalancoService.atualizarItemBalanco(
+          req.user,
+          req.params.id,
+          req.params.itemId,
+          req.body && req.body.quantidade_contada,
+        ),
+      );
+    } catch (error) {
+      return res
+        .status(error.statusCode || 500)
+        .json({ error: error.message || "Erro ao editar contagem do balanço." });
     }
   }
 }

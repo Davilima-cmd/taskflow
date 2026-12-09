@@ -481,6 +481,194 @@ const EstoqueRepository = {
     );
   },
 
+  // ==========================================================================
+  // Balanço de estoque (Passo 4): contagem → conferência → aplicação.
+  // ==========================================================================
+
+  /** Cria o balanço (EM_CONTAGEM) com os itens e o snapshot do sistema. */
+  async createBalanco(data) {
+    const companyId = requireCompanyId(data.company_id, "criar balanço");
+    const armazemId = Number(data.armazem_id);
+    if (!armazemId) {
+      throw domainError("Depósito do balanço é obrigatório.");
+    }
+    const itens = Array.isArray(data.itens) ? data.itens : [];
+    if (!itens.length) {
+      throw domainError("O balanço precisa de ao menos um item contado.");
+    }
+
+    return db.transaction(async ({ query }) => {
+      const { rows } = await query(
+        `INSERT INTO balancos (company_id, armazem_id, status, criado_por, observacoes, created_at, updated_at)
+         VALUES ($1, $2, 'EM_CONTAGEM', $3, $4, GETDATE(), GETDATE()) RETURNING *`,
+        [
+          companyId,
+          armazemId,
+          data.criado_por ?? null,
+          data.observacoes ?? null,
+        ],
+      );
+      const balanco = rows[0];
+
+      for (const item of itens) {
+        await query(
+          `INSERT INTO balancos_itens (balanco_id, company_id, product_id, quantidade_sistema, quantidade_contada, created_at)
+           VALUES ($1, $2, $3, $4, $5, GETDATE())`,
+          [
+            balanco.id,
+            companyId,
+            Number(item.product_id),
+            Number(item.quantidade_sistema || 0),
+            Number(item.quantidade_contada || 0),
+          ],
+        );
+      }
+      return balanco;
+    });
+  },
+
+  async listBalancos(companyId, filters = {}) {
+    const scope = requireCompanyId(companyId, "listar balanços");
+    const params = [scope];
+    let sqlText = `SELECT b.*, a.nome AS armazem_nome,
+        (SELECT COUNT(*) FROM balancos_itens bi WHERE bi.balanco_id = b.id) AS total_itens,
+        (SELECT COUNT(*) FROM balancos_itens bi WHERE bi.balanco_id = b.id AND bi.quantidade_contada <> bi.quantidade_sistema) AS itens_com_diferenca
+      FROM balancos b
+      LEFT JOIN armazens a ON a.id = b.armazem_id
+      WHERE b.deleted_at IS NULL AND b.company_id = $1`;
+    if (filters.status) {
+      params.push(String(filters.status).trim().toUpperCase());
+      sqlText += ` AND b.status = $${params.length}`;
+    }
+    if (filters.armazem_id) {
+      params.push(Number(filters.armazem_id));
+      sqlText += ` AND b.armazem_id = $${params.length}`;
+    }
+    sqlText += " ORDER BY b.created_at DESC, b.id DESC";
+    const { rows } = await db.query(sqlText, params);
+    return rows;
+  },
+
+  async findBalancoById(id, companyId) {
+    const scope = requireCompanyId(companyId, "consultar balanço");
+    const { rows } = await db.query(
+      `SELECT b.*, a.nome AS armazem_nome FROM balancos b
+        LEFT JOIN armazens a ON a.id = b.armazem_id
+        WHERE b.id = $1 AND b.company_id = $2 AND b.deleted_at IS NULL`,
+      [id, scope],
+    );
+    const balanco = rows[0] || null;
+    if (!balanco) return null;
+    const { rows: itens } = await db.query(
+      `SELECT bi.*, p.name AS product_name
+         FROM balancos_itens bi
+         LEFT JOIN products p ON p.id = bi.product_id
+        WHERE bi.balanco_id = $1 AND bi.company_id = $2
+        ORDER BY bi.id ASC`,
+      [balanco.id, scope],
+    );
+    return { ...balanco, itens };
+  },
+
+  /**
+   * Transição de status com guarda: só muda se o status atual estiver
+   * na lista esperada. Devolve false quando o balanço não está no
+   * estado esperado (o service transforma em 409 com o status atual).
+   */
+  async transicionarBalanco(id, companyId, deStatus, paraStatus, extra = {}) {
+    const scope = requireCompanyId(companyId, "transicionar balanço");
+    const params = [paraStatus];
+    const sets = ["status = $1", "updated_at = GETDATE()"];
+    if (extra.conferido_por !== undefined) {
+      params.push(extra.conferido_por);
+      sets.push(`conferido_por = $${params.length}`);
+    }
+    const placeholders = (Array.isArray(deStatus) ? deStatus : [deStatus]).map(
+      (status) => {
+        params.push(String(status).trim().toUpperCase());
+        return `$${params.length}`;
+      },
+    );
+    params.push(Number(id), scope);
+    const { rowCount } = await db.query(
+      `UPDATE balancos SET ${sets.join(", ")}
+        WHERE id = $${params.length - 1} AND company_id = $${params.length}
+          AND deleted_at IS NULL AND status IN (${placeholders.join(", ")})`,
+      params,
+    );
+    return rowCount > 0;
+  },
+
+  /**
+   * Reivindica o balanço para aplicação: trava a linha (UPDLOCK,
+   * ROWLOCK) e muda EM_CONFERENCIA (ou APLICANDO, na retomada) para
+   * APLICANDO, na mesma transação. Devolve null quando o balanço não
+   * está em estado aplicável — o service lê o status atual para o erro.
+   */
+  async claimBalancoParaAplicacao(id, companyId) {
+    const scope = requireCompanyId(companyId, "aplicar balanço");
+    return db.transaction(async ({ query }) => {
+      const { rows } = await query(
+        `SELECT TOP (1) * FROM balancos WITH (UPDLOCK, ROWLOCK)
+           WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL`,
+        [Number(id), scope],
+      );
+      const balanco = rows[0] || null;
+      if (!balanco) return null;
+      if (
+        balanco.status !== "EM_CONFERENCIA" &&
+        balanco.status !== "APLICANDO"
+      ) {
+        return null;
+      }
+      await query(
+        `UPDATE balancos SET status = 'APLICANDO', updated_at = GETDATE()
+          WHERE id = $1 AND company_id = $2`,
+        [Number(id), scope],
+      );
+      const { rows: itens } = await query(
+        `SELECT bi.*, p.name AS product_name
+           FROM balancos_itens bi
+           LEFT JOIN products p ON p.id = bi.product_id
+          WHERE bi.balanco_id = $1 AND bi.company_id = $2
+          ORDER BY bi.id ASC`,
+        [Number(id), scope],
+      );
+      return { ...balanco, status: "APLICANDO", itens };
+    });
+  },
+
+  async marcarBalancoAplicado(id, companyId, aplicadoPor) {
+    const scope = requireCompanyId(companyId, "aplicar balanço");
+    const { rowCount } = await db.query(
+      `UPDATE balancos
+          SET status = 'APLICADO', aplicado_em = GETDATE(), aplicado_por = $1,
+              updated_at = GETDATE()
+        WHERE id = $2 AND company_id = $3 AND deleted_at IS NULL`,
+      [aplicadoPor ?? null, Number(id), scope],
+    );
+    return rowCount > 0;
+  },
+
+  /**
+   * Corrige a contagem de um item — só enquanto o balanço está em
+   * EM_CONTAGEM (a guarda vive no WHERE, via EXISTS).
+   */
+  async updateBalancoItem(itemId, balancoId, companyId, quantidadeContada) {
+    const scope = requireCompanyId(companyId, "editar contagem do balanço");
+    const { rowCount } = await db.query(
+      `UPDATE balancos_itens SET quantidade_contada = $1
+        WHERE id = $2 AND balanco_id = $3 AND company_id = $4
+          AND EXISTS (
+            SELECT 1 FROM balancos b
+             WHERE b.id = $3 AND b.company_id = $4
+               AND b.deleted_at IS NULL AND b.status = 'EM_CONTAGEM'
+          )`,
+      [Number(quantidadeContada), Number(itemId), Number(balancoId), scope],
+    );
+    return rowCount > 0;
+  },
+
 };
 
 module.exports = EstoqueRepository;
