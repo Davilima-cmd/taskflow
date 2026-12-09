@@ -11,7 +11,7 @@
  * - o token leva as permissões do usuário (round-trip com jsonwebtoken);
  * - o middleware bloqueia sem a permissão e libera com ela (ou ADMIN/"*");
  * - o catálogo é consistente: todo código de pacote existe no catálogo,
- *   e o seed da migration 009 contém todos os códigos do catálogo.
+ *   e o seed das migrations 009 e 011 contém todos os códigos do catálogo.
  *
  * Nota de escopo: o CI (`npm ci` na raiz) não instala `express` nem
  * `bcrypt`, então estes testes NÃO sobem o router nem exigem
@@ -248,10 +248,58 @@ test("normalizePermissionList: valida, remove duplicata e ordena pelo catálogo"
     invalid: [],
   });
   assert.ok(isValidPermission("integracao.permissoes.gerenciar"));
-  assert.ok(!isValidPermission("financeiro.visualizar"));
+  // Reconciliação: o financeiro entrou no catálogo junto com o
+  // enforcement nas rotas — antes, `financeiro.visualizar` era inválido
+  // de propósito (as rotas não tinham requirePermission).
+  assert.ok(isValidPermission("financeiro.visualizar"));
+  assert.ok(isValidPermission("financeiro.conciliacao.importar"));
+  assert.ok(isValidPermission("oms.visualizar"));
+  assert.ok(isValidPermission("estoque.balanco.aplicar"));
+  assert.ok(isValidPermission("estoque.reprocessar"));
 });
 
-test("catálogo: todo código de pacote existe no catálogo; financeiro fica fora", () => {
+test("pacotes por cargo: financeiro, balanço e OMS nos pacotes certos", () => {
+  // Reconciliação: o enforcement chegou às rotas do financeiro e do OMS.
+  const financeiro = getPermissionsForRole("FINANCEIRO");
+  for (const code of [
+    "financeiro.visualizar",
+    "financeiro.criar",
+    "financeiro.editar",
+    "financeiro.remover",
+    "financeiro.baixar",
+    "financeiro.conciliacao.visualizar",
+    "financeiro.conciliacao.importar",
+    "financeiro.conciliacao.confirmar",
+    "financeiro.relatorios.visualizar",
+  ]) {
+    assert.ok(financeiro.includes(code), `FINANCEIRO deveria ter ${code}`);
+  }
+  // GERENTE só visualiza o financeiro (nunca cria/baixa/remove).
+  const gerente = getPermissionsForRole("GERENTE");
+  assert.ok(gerente.includes("financeiro.visualizar"));
+  assert.ok(gerente.includes("financeiro.conciliacao.visualizar"));
+  assert.ok(gerente.includes("financeiro.relatorios.visualizar"));
+  assert.ok(!gerente.includes("financeiro.criar"));
+  assert.ok(!gerente.includes("financeiro.baixar"));
+  assert.ok(!gerente.includes("financeiro.remover"));
+  // Balanço/reprocessar: ESTOQUISTA opera; as rotas já exigiam os
+  // códigos, mas eles não estavam no catálogo nem nos pacotes — só
+  // ADMIN (via "*") passava.
+  const estoquista = getPermissionsForRole("ESTOQUISTA");
+  assert.ok(estoquista.includes("estoque.balanco.visualizar"));
+  assert.ok(estoquista.includes("estoque.balanco.criar"));
+  assert.ok(estoquista.includes("estoque.balanco.aplicar"));
+  assert.ok(estoquista.includes("estoque.reprocessar"));
+  // OMS: ESTOQUISTA opera (mesmo padrão da Indústria); remover é só ADMIN.
+  assert.ok(estoquista.includes("oms.visualizar"));
+  assert.ok(estoquista.includes("oms.criar"));
+  assert.ok(estoquista.includes("oms.editar"));
+  assert.ok(!estoquista.includes("oms.remover"));
+  assert.ok(gerente.includes("oms.visualizar"));
+  assert.ok(!gerente.includes("oms.criar"));
+});
+
+test("catálogo: todo código de pacote existe no catálogo", () => {
   const catalogCodes = new Set(getAllPermissionCodes());
   assert.ok(catalogCodes.size > 0);
   for (const [role, permissions] of Object.entries(ROLE_PERMISSIONS)) {
@@ -264,10 +312,23 @@ test("catálogo: todo código de pacote existe no catálogo; financeiro fica for
     }
   }
 
-  // financeiro.* fica fora de propósito: as rotas do financeiro ainda não
-  // têm requirePermission (Passo 5) — o painel não pode prometer o que
-  // não é cumprido.
-  assert.ok(![...catalogCodes].some((c) => c.startsWith("financeiro.")));
+  // Reconciliação: financeiro, OMS e balanço/reprocessar entraram no
+  // catálogo junto com o enforcement nas rotas. Antes, o teste afirmava
+  // que `financeiro.*` ficava fora de propósito (Passo 5, sem
+  // requirePermission); isso não vale mais.
+  for (const code of [
+    "financeiro.visualizar",
+    "financeiro.baixar",
+    "financeiro.conciliacao.importar",
+    "financeiro.relatorios.visualizar",
+    "estoque.balanco.visualizar",
+    "estoque.balanco.aplicar",
+    "estoque.reprocessar",
+    "oms.visualizar",
+    "oms.remover",
+  ]) {
+    assert.ok(catalogCodes.has(code), `catálogo deveria ter ${code}`);
+  }
   // Sem duplicatas no catálogo.
   assert.equal(catalogCodes.size, getAllPermissionCodes().length);
   // Cada grupo tem título e itens com código + descrição.
@@ -300,18 +361,28 @@ test("groupPermissionRows: agrupa linhas do banco no formato do painel", () => {
   assert.deepEqual(groupPermissionRows([]), []);
 });
 
-test("migration 009 semeia todos os códigos do catálogo", () => {
-  const migration = fs.readFileSync(
+test("migrations 009 e 011 semeiam todos os códigos do catálogo", () => {
+  const migration009 = fs.readFileSync(
     path.join(__dirname, "../server/database/migrations/009_permissoes.sql"),
     "utf8",
   );
-  assert.match(migration, /CREATE TABLE permissoes/);
-  assert.match(migration, /CREATE TABLE usuario_permissoes/);
-  assert.match(migration, /permissoes_personalizadas/);
+  assert.match(migration009, /CREATE TABLE permissoes/);
+  assert.match(migration009, /CREATE TABLE usuario_permissoes/);
+  assert.match(migration009, /permissoes_personalizadas/);
+  // A 011 semeia os códigos que chegaram com a reconciliação
+  // (financeiro, balanço/reprocessar, OMS); a 009 não é editada.
+  const migration011 = fs.readFileSync(
+    path.join(
+      __dirname,
+      "../server/database/migrations/011_permissoes_financeiro_oms_balanco.sql",
+    ),
+    "utf8",
+  );
   for (const code of getAllPermissionCodes()) {
     assert.ok(
-      migration.includes(`'${code}'`),
-      `migration 009 não semeia ${code}`,
+      migration009.includes(`'${code}'`) ||
+        migration011.includes(`'${code}'`),
+      `nenhuma migration semeia ${code}`,
     );
   }
 });

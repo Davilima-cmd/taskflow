@@ -85,8 +85,8 @@ class FinanceiroController {
   }
 
   // --- Conciliação bancária (Passo 5) -------------------------------------
-  // Sem requirePermission por decisão de coordenação: o Passo 6 (painel de
-  // permissões) aplica o enforcement depois — ver relatório do Passo 5.
+  // O enforcement é nas rotas (server/modules/financeiro/routes.js):
+  // conciliação exige `financeiro.conciliacao.*` — ver reconciliação.
 
   async importarOfx(req, res) {
     try {

@@ -10,10 +10,18 @@
  * Rotas cobertas:
  * - pedidos (`server/modules/pedidos/routes.js`): visualizar/criar/
  *   editar/mover/remover conforme a ação;
- * - fornecedor (`server/modules/integracao/routes.js`, rotas vivas, e
- *   `server/modules/integracao/fornecedor/routes.js`, router standalone);
+ * - fornecedor (`server/modules/integracao/routes.js`, rotas vivas);
+ * - financeiro (`server/modules/financeiro/routes.js`): visualizar/
+ *   criar/editar/remover/baixar + conciliação e relatórios;
+ * - OMS (`server/modules/oms/routes.js`): visualizar/criar/editar/
+ *   remover;
  * - login/token (`server/routes/auth.js`): carrega as permissões do
  *   usuário e expõe o painel (catálogo + GET/PUT por usuário).
+ *
+ * O router standalone de fornecedor
+ * (`server/modules/integracao/fornecedor/routes.js`) era código morto
+ * duplicado das rotas vivas de `integracao/routes.js` e foi removido na
+ * reconciliação — não há mais teste para ele.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -30,9 +38,33 @@ function expectContains(source, needle, message) {
 
 const pedidosRoutes = read("server/modules/pedidos/routes.js");
 const integracaoRoutes = read("server/modules/integracao/routes.js");
-const fornecedorRoutes = read("server/modules/integracao/fornecedor/routes.js");
+const financeiroRoutes = read("server/modules/financeiro/routes.js");
+const omsRoutes = read("server/modules/oms/routes.js");
 const authRoutes = read("server/routes/auth.js");
 const requireAuth = read("server/middleware/requireAuth.js");
+
+/**
+ * Toda chamada router.<verbo>(...) do fonte precisa de uma guarda can*
+ * antes do controller. O trecho de cada chamada (até o `controller.`)
+ * precisa conter a guarda — aceita chamadas em várias linhas (ex.:
+ * as de conciliação no financeiro), ao contrário do teste de pedidos,
+ * que casa tudo numa linha só.
+ */
+function assertAllRoutesGuarded(source, label) {
+  const calls = [...source.matchAll(/router\.(get|post|put|patch|delete)\(/g)];
+  assert.ok(calls.length > 0, `${label}: nenhuma rota encontrada`);
+  let unguarded = 0;
+  for (const call of calls) {
+    const end = source.indexOf("controller.", call.index);
+    const chunk = source.slice(call.index, end === -1 ? undefined : end);
+    if (!/can[A-Z][A-Za-z]*/.test(chunk)) unguarded += 1;
+  }
+  assert.equal(
+    unguarded,
+    0,
+    `${label}: ${unguarded} rota(s) sem guarda de permissão`,
+  );
+}
 
 test("pedidos: leitura e kanban exigem pedidos.visualizar", () => {
   expectContains(pedidosRoutes, 'const canView = requirePermission("pedidos.visualizar");');
@@ -103,28 +135,75 @@ test("fornecedor: rotas vivas (integracao/routes.js) exigem permissão", () => {
   expectContains(integracaoRoutes, 'requireRole(["ADMIN", "GERENTE"])');
 });
 
-test("fornecedor: router standalone tem as mesmas guardas", () => {
+test("financeiro: leitura, criação e edição exigem financeiro.*", () => {
+  expectContains(financeiroRoutes, 'const canView = requirePermission("financeiro.visualizar");');
+  expectContains(financeiroRoutes, 'const canCreate = requirePermission("financeiro.criar");');
+  expectContains(financeiroRoutes, 'const canEdit = requirePermission("financeiro.editar");');
+  expectContains(financeiroRoutes, 'const canRemove = requirePermission("financeiro.remover");');
+  expectContains(financeiroRoutes, 'const canBaixar = requirePermission("financeiro.baixar");');
+  expectContains(financeiroRoutes, 'router.get("/", canView,');
+  expectContains(financeiroRoutes, 'router.get("/summary", canView,');
+  expectContains(financeiroRoutes, 'router.get("/:id", canView,');
+  expectContains(financeiroRoutes, 'router.post("/", canCreate, validator.validateCreate,');
+  expectContains(financeiroRoutes, 'router.put("/:id", canEdit,');
+  expectContains(financeiroRoutes, 'router.delete("/:id", canRemove,');
+  // Baixa/cancelamento de título é `financeiro.baixar`, não edição.
+  expectContains(financeiroRoutes, 'router.post("/:id/mark-paid", canBaixar,');
+  expectContains(financeiroRoutes, 'router.post("/:id/cancel", canBaixar,');
+  expectContains(financeiroRoutes, 'router.patch("/:id/pay", canBaixar,');
+  expectContains(financeiroRoutes, 'router.patch("/:id/cancel", canBaixar,');
+});
+
+test("financeiro: conciliação e relatórios têm guardas próprias", () => {
   expectContains(
-    fornecedorRoutes,
-    "const canView = requirePermission('integracao.fornecedor.visualizar');",
+    financeiroRoutes,
+    'const canViewConciliacao = requirePermission(\n  "financeiro.conciliacao.visualizar",\n);',
   );
   expectContains(
-    fornecedorRoutes,
-    "const canCreate = requirePermission('integracao.fornecedor.criar');",
+    financeiroRoutes,
+    'const canImportarConciliacao = requirePermission(\n  "financeiro.conciliacao.importar",\n);',
   );
   expectContains(
-    fornecedorRoutes,
-    "const canEdit = requirePermission('integracao.fornecedor.editar');",
+    financeiroRoutes,
+    'const canConfirmarConciliacao = requirePermission(\n  "financeiro.conciliacao.confirmar",\n);',
   );
   expectContains(
-    fornecedorRoutes,
-    "const canRemove = requirePermission('integracao.fornecedor.remover');",
+    financeiroRoutes,
+    'const canViewRelatorios = requirePermission(\n  "financeiro.relatorios.visualizar",\n);',
   );
-  expectContains(fornecedorRoutes, "router.post('/', canCreate,");
-  expectContains(fornecedorRoutes, "router.get('/', canView,");
-  expectContains(fornecedorRoutes, "router.get('/:id', canView,");
-  expectContains(fornecedorRoutes, "router.patch('/:id', canEdit,");
-  expectContains(fornecedorRoutes, "router.delete('/:id', canRemove,");
+  expectContains(financeiroRoutes, 'router.post("/conciliacao/importar", canImportarConciliacao,');
+  expectContains(financeiroRoutes, 'router.get("/conciliacao/imports", canViewConciliacao,');
+  expectContains(financeiroRoutes, 'router.get("/conciliacao", canViewConciliacao,');
+  expectContains(financeiroRoutes, '"/conciliacao/:linhaId/confirmar",');
+  expectContains(financeiroRoutes, '"/conciliacao/:linhaId/rejeitar",');
+  expectContains(financeiroRoutes, '"/conciliacao/:linhaId/reabrir",');
+  expectContains(financeiroRoutes, 'router.get("/relatorios/caixa", canViewRelatorios,');
+  expectContains(financeiroRoutes, 'router.get("/relatorios/inadimplencia", canViewRelatorios,');
+  expectContains(financeiroRoutes, 'router.get("/relatorios/faturamento", canViewRelatorios,');
+});
+
+test("financeiro e OMS: nenhuma rota fica sem guarda de permissão", () => {
+  assertAllRoutesGuarded(financeiroRoutes, "financeiro");
+  assertAllRoutesGuarded(omsRoutes, "OMS");
+});
+
+test("OMS: leitura, criação, edição e remoção exigem oms.*", () => {
+  expectContains(omsRoutes, 'const canView = requirePermission("oms.visualizar");');
+  expectContains(omsRoutes, 'const canCreate = requirePermission("oms.criar");');
+  expectContains(omsRoutes, 'const canEdit = requirePermission("oms.editar");');
+  expectContains(omsRoutes, 'const canRemove = requirePermission("oms.remover");');
+  expectContains(omsRoutes, 'router.get("/agenda", canView,');
+  expectContains(omsRoutes, 'router.get("/monitor", canView,');
+  expectContains(omsRoutes, 'router.get("/cozinha", canView,');
+  expectContains(omsRoutes, 'router.get("/motorista/minha-rota", canView,');
+  expectContains(omsRoutes, 'router.post("/zonas", canCreate, validateZona,');
+  expectContains(omsRoutes, 'router.put("/zonas/:id", canEdit,');
+  expectContains(omsRoutes, 'router.delete("/zonas/:id", canRemove,');
+  expectContains(omsRoutes, 'router.post("/rotas", canCreate, validateRota,');
+  expectContains(omsRoutes, 'router.post("/rotas/:id/cancelar", canEdit,');
+  expectContains(omsRoutes, 'router.post("/rotas/:rotaId/separacao", canCreate,');
+  expectContains(omsRoutes, '"/separacao/:id/concluir",');
+  expectContains(omsRoutes, '"/separacao/:id/cancelar",');
 });
 
 test("auth: login carrega permissões do usuário; token usa a resolução efetiva", () => {
@@ -158,7 +237,7 @@ test("requireAuth reexporta requirePermission do módulo puro", () => {
   assert.ok(!requireAuth.includes("function requirePermission("));
 });
 
-// Nota: o financeiro segue SEM requirePermission neste passo (Passo 5 em
-// paralelo; a aplicação lá fica para a reconciliação do coordenador).
-// Não há teste afirmando essa ausência: o Passo 5 pode aplicar a guarda
-// a qualquer momento e um teste de ausência quebraria o CI à toa.
+// Nota: o financeiro e o OMS ficaram SEM requirePermission até a
+// reconciliação (o Passo 5 e o Passo 7, em paralelo, deixaram o
+// enforcement para o coordenador). A partir daqui, ambos têm guarda em
+// todas as rotas — ver os testes acima.

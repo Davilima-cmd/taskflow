@@ -21,13 +21,12 @@
  *
  * Códigos de permissão seguem o padrão `<modulo>.<recurso>.<acao>`.
  * O catálogo abaixo é a fonte da verdade do painel; a tabela `permissoes`
- * (migration 009) é semeada com estes mesmos códigos.
+ * (migrations 009 e 011) é semeada com estes mesmos códigos.
  *
- * Fora do catálogo, de propósito: `financeiro.*`. As rotas do financeiro
- * ainda não têm `requirePermission` (Passo 5, em paralelo) — semear o
- * código sem enforcement faria o painel prometer algo que não é cumprido.
- * Os códigos do financeiro entram no catálogo quando o enforcement chegar
- * (reconciliação do coordenador).
+ * Reconciliação (Passos 1–10): o financeiro, o balanço/reprocessamento
+ * e o OMS entraram no catálogo junto com o enforcement nas rotas —
+ * antes, o comentário aqui dizia que `financeiro.*` ficava fora de
+ * propósito por falta de enforcement; isso não vale mais.
  */
 
 const ROLE_PERMISSIONS = {
@@ -96,7 +95,12 @@ const ROLE_PERMISSIONS = {
     "estoque.produto.visualizar",
     "estoque.armazem.visualizar",
     "estoque.saldo.visualizar",
+    "estoque.balanco.visualizar",
+    "oms.visualizar",
     "faturamento.visualizar",
+    "financeiro.visualizar",
+    "financeiro.conciliacao.visualizar",
+    "financeiro.relatorios.visualizar",
     "compras.visualizar",
   ],
   VENDEDOR: [
@@ -130,6 +134,15 @@ const ROLE_PERMISSIONS = {
     "faturamento.criar",
     "faturamento.editar",
     "faturamento.remover",
+    "financeiro.visualizar",
+    "financeiro.criar",
+    "financeiro.editar",
+    "financeiro.remover",
+    "financeiro.baixar",
+    "financeiro.conciliacao.visualizar",
+    "financeiro.conciliacao.importar",
+    "financeiro.conciliacao.confirmar",
+    "financeiro.relatorios.visualizar",
     "compras.visualizar",
     "pedidos.visualizar",
   ],
@@ -139,9 +152,16 @@ const ROLE_PERMISSIONS = {
     "estoque.armazem.visualizar",
     "estoque.saldo.visualizar",
     "estoque.movimento.criar",
+    "estoque.balanco.visualizar",
+    "estoque.balanco.criar",
+    "estoque.balanco.aplicar",
+    "estoque.reprocessar",
     "industria.visualizar",
     "industria.criar",
     "industria.editar",
+    "oms.visualizar",
+    "oms.criar",
+    "oms.editar",
     "pedidos.visualizar",
   ],
 };
@@ -188,6 +208,10 @@ const PERMISSION_CATALOG = [
       { codigo: "estoque.armazem.criar", descricao: "Criar armazéns" },
       { codigo: "estoque.saldo.visualizar", descricao: "Ver saldos e movimentos" },
       { codigo: "estoque.movimento.criar", descricao: "Registrar movimentos de estoque" },
+      { codigo: "estoque.balanco.visualizar", descricao: "Ver balanços de estoque" },
+      { codigo: "estoque.balanco.criar", descricao: "Criar e conferir balanços" },
+      { codigo: "estoque.balanco.aplicar", descricao: "Aplicar balanços (movimento inventário)" },
+      { codigo: "estoque.reprocessar", descricao: "Reprocessar saldos a partir dos movimentos" },
     ],
   },
   {
@@ -198,6 +222,21 @@ const PERMISSION_CATALOG = [
       { codigo: "faturamento.criar", descricao: "Criar faturamentos" },
       { codigo: "faturamento.editar", descricao: "Editar faturamentos" },
       { codigo: "faturamento.remover", descricao: "Excluir faturamentos" },
+    ],
+  },
+  {
+    modulo: "financeiro",
+    titulo: "Financeiro",
+    itens: [
+      { codigo: "financeiro.visualizar", descricao: "Ver lançamentos e resumo" },
+      { codigo: "financeiro.criar", descricao: "Criar lançamentos" },
+      { codigo: "financeiro.editar", descricao: "Editar lançamentos" },
+      { codigo: "financeiro.remover", descricao: "Excluir lançamentos" },
+      { codigo: "financeiro.baixar", descricao: "Dar baixa e cancelar títulos" },
+      { codigo: "financeiro.conciliacao.visualizar", descricao: "Ver conciliação bancária" },
+      { codigo: "financeiro.conciliacao.importar", descricao: "Importar OFX" },
+      { codigo: "financeiro.conciliacao.confirmar", descricao: "Confirmar, rejeitar e reabrir casamentos" },
+      { codigo: "financeiro.relatorios.visualizar", descricao: "Ver relatórios financeiros" },
     ],
   },
   {
@@ -221,6 +260,16 @@ const PERMISSION_CATALOG = [
       { codigo: "industria.criar", descricao: "Criar fichas e ordens" },
       { codigo: "industria.editar", descricao: "Editar ordens (iniciar/cancelar)" },
       { codigo: "industria.remover", descricao: "Excluir fichas" },
+    ],
+  },
+  {
+    modulo: "oms",
+    titulo: "OMS / Logística",
+    itens: [
+      { codigo: "oms.visualizar", descricao: "Ver agenda, monitor, cozinha e rotas" },
+      { codigo: "oms.criar", descricao: "Criar zonas, rotas e ordens de separação" },
+      { codigo: "oms.editar", descricao: "Editar rotas, entregas e separação" },
+      { codigo: "oms.remover", descricao: "Excluir zonas, rotas e cadastros do OMS" },
     ],
   },
 ];
