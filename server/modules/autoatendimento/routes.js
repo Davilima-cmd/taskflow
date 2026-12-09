@@ -79,6 +79,9 @@ publicRouter.post("/self-order", publicLimiter, (req, res) =>
 publicRouter.post("/self-order/payment", publicLimiter, upload.single("image"), validateImageSignature, (req, res) =>
   controller.submitReceipt(req, res),
 );
+publicRouter.get("/self-order/acompanhar", publicLimiter, (req, res) =>
+  controller.trackOrder(req, res),
+);
 
 // ?? Rutas do Operador (autenticadas)
 const router = Router();

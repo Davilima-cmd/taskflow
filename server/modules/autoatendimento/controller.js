@@ -36,6 +36,23 @@ class AutoAtendimentoController {
     }
   }
 
+  // Public: acompanhamento do pedido pelo cliente (número + telefone)
+  async trackOrder(req, res) {
+    try {
+      return res.json(
+        await AutoAtendimentoService.trackOrder({
+          pedido_id: req.query.pedido || req.query.pedido_id,
+          telefone: req.query.telefone || req.query.phone,
+        }),
+      );
+    } catch (error) {
+      console.error("[SelfOrder.trackOrder]:", error);
+      return res
+        .status(error.statusCode || 404)
+        .json({ error: error.message || "Pedido não encontrado." });
+    }
+  }
+
   // Admin: lista de pedidos autoatendimento
   async index(req, res) {
     try {
