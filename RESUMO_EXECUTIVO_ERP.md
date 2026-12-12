@@ -1,3 +1,7 @@
+> ⚠️ **PLANO ANTIGO — o código é a fonte da verdade.** Este documento é de 21/09/2026, anterior aos Passos 1–10 (PR #1, branch `fix/ligar-fluxo-pedido-estoque-financeiro`). Afirmações desatualizadas — ex.: "Financeiro 90% pronto" (na época não havia conciliação bancária, relatórios, nem baixa por recebimento; tudo chegou nos Passos 1, 5 e 8), "10 semanas restantes" (o trabalho dos Passos 1–10 já foi feito) e a Logística/OMS como trabalho futuro (implementada no Passo 7). Use-o como histórico, não como estado atual.
+>
+> ---
+
 # 📊 Resumo Executivo — Plano de Implementação ERP
 
 **Data:** 21/09/2026  

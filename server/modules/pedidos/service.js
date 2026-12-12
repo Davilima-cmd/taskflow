@@ -1,5 +1,16 @@
 ﻿const PedidosRepository = require("./repository");
+// Financeiro: só cancelReceivableForOrder fica neste módulo. O título
+// a receber NÃO nasce mais do pedido: syncReceivableFromOrder foi
+// removido de createOrder/updateOrder/moveOrder — o financeiro nasce do
+// doc. saída (server/modules/documentos_saida/service.js chama
+// syncReceivableFromOrder na emissão). A chamada do autoatendimento
+// também foi removida no Passo 8: lá, o título nasce da saída emitida
+// quando o operador autoriza o comprovante (validateReceipt), não da
+// criação do pedido público.
 const FinanceiroService = require("../financeiro/service");
+const EstoqueService = require("../estoque/service");
+const EstoqueRepository = require("../estoque/repository");
+const IndustriaService = require("../industria/service");
 
 function normalizePedidoPayload(payload = {}) {
   const title = payload.title ? String(payload.title).trim() : "Pedido";
@@ -37,33 +48,154 @@ function buildResumoPedido({ total = 0, pagos = 0, pendentes = 0, atrasados = 0 
   };
 }
 
-const PedidosService = {
-  resolveFinancialStatus(task = {}) {
-    const pag = String(task.status_pagamento || "").toLowerCase();
-    const col = String(task.column_name || task.column_id || "").toLowerCase();
-    if (pag.includes("cancel")) return "CANCELADO";
-    const isPaid =
-      pag.includes("pago") ||
-      pag.includes("conclu") ||
-      pag.includes("entregue") ||
-      col.includes("conclu");
-    if (isPaid) return "PAGO";
-    if (task.due_date) {
-      const due = new Date(task.due_date);
-      if (!Number.isNaN(due.getTime()) && due < new Date()) {
-        return "ATRASADO";
+/**
+ * Reserva de estoque do pedido (fluxo pedido → estoque).
+ *
+ * - Reserva PARCIAL por item: reserva min(disponível, quantidade pedida).
+ *   É a forma coerente com o domínio (domain.applyMovement só aceita
+ *   reserva <= físico): reservar menos que o pedido é sempre válido, e o
+ *   livro de movimentos registra exatamente quanto foi reservado, de modo
+ *   que o gatilho de reavaliação completa o restante quando entrar estoque.
+ * - Itens sem product_id não passam pelo estoque (ex.: item avulso) e não
+ *   contam como descoberta de saldo.
+ * - Falha na reserva de um item (ex.: corrida com outro pedido) nunca
+ *   impede a criação do pedido: o item fica descoberto e o pedido nasce
+ *   com a flag aguardando_estoque (decisão Davi, 2026-12-09).
+ *
+ * Limite conhecido: a reserva roda na transação própria de cada movimento
+ * (EstoqueService.registrarMovimento), não na mesma transação da criação
+ * do pedido — PedidosRepository e EstoqueRepository não têm encadeamento
+ * de transação (ver relatório do lote). A falha degrada para
+ * "aguardando estoque" em vez de quebrar a criação.
+ */
+function isCanceladoStatus(statusPagamento) {
+  return String(statusPagamento || "").toLowerCase().includes("cancel");
+}
+
+/** Depósito com maior saldo disponível do produto (ou null sem saldo). */
+async function escolherArmazemParaReserva(companyId, produtoId) {
+  const saldos = await EstoqueRepository.listSaldos(companyId, {
+    produto_id: produtoId,
+  });
+  let melhor = null;
+  for (const saldo of saldos) {
+    const disponivel = Number(saldo.available_quantity ?? 0);
+    if (disponivel > 0 && (!melhor || disponivel > melhor.disponivel)) {
+      melhor = { armazem_id: saldo.armazem_id, disponivel };
+    }
+  }
+  return melhor;
+}
+
+/**
+ * Tenta reservar o restante de cada item (quantidade pedida − já reservado
+ * no livro de movimentos). Retorna por item quanto foi reservado agora e
+ * se o pedido ficou totalmente coberto.
+ */
+async function reservarItensPedido(user, taskId, companyId, items, reservasAtuais = []) {
+  const reservadoPorProduto = new Map();
+  for (const reserva of reservasAtuais) {
+    const atual = reservadoPorProduto.get(Number(reserva.product_id)) || 0;
+    reservadoPorProduto.set(
+      Number(reserva.product_id),
+      atual + Number(reserva.reservado || 0),
+    );
+  }
+
+  const resultado = [];
+  let totalmenteCoberto = true;
+
+  for (const item of Array.isArray(items) ? items : []) {
+    const produtoId = Number(item.product_id || item.produto_id || 0) || null;
+    const quantidade = Math.max(parseInt(item.quantity || "1", 10), 1);
+    if (!produtoId) {
+      resultado.push({ product_id: null, quantidade, reservado: 0, exige_estoque: false });
+      continue;
+    }
+    const jaReservado = reservadoPorProduto.get(produtoId) || 0;
+    const restante = Math.max(quantidade - jaReservado, 0);
+    let reservadoAgora = 0;
+    if (restante > 0) {
+      const armazem = await escolherArmazemParaReserva(companyId, produtoId);
+      const aReservar = armazem ? Math.min(armazem.disponivel, restante) : 0;
+      if (aReservar > 0) {
+        try {
+          await EstoqueService.registrarMovimento(user, {
+            tipo: "reserva",
+            produto_id: produtoId,
+            armazem_id: armazem.armazem_id,
+            quantidade: aReservar,
+            origem_tipo: "pedido",
+            origem_id: taskId,
+            observacao: `Reserva pedido #${taskId}`,
+          });
+          reservadoAgora = aReservar;
+        } catch (err) {
+          console.error(
+            `[Pedidos] Falha ao reservar produto ${produtoId} do pedido #${taskId}:`,
+            err.message,
+          );
+        }
       }
     }
-    return "PENDENTE";
-  },
+    if (jaReservado + reservadoAgora < quantidade) totalmenteCoberto = false;
+    resultado.push({ product_id: produtoId, quantidade, reservado: reservadoAgora, exige_estoque: true });
+  }
 
-  summary(user, filters = {}) {
-    return buildResumoPedido({
-      total: Number(filters.total || 0),
-      pagos: Number(filters.pagos || 0),
-      pendentes: Number(filters.pendentes || 0),
-      atrasados: Number(filters.atrasados || 0),
-    });
+  return { itens: resultado, totalmenteCoberto };
+}
+
+/**
+ * Reverte as reservas de um pedido (cancelamento/devolução): registra
+ * movimento `cancelamento` por (produto, depósito) com a quantidade que o
+ * livro de movimentos indica como reservada. Não falha o fluxo chamador:
+ * cada reversão é tentada e o erro é logado. Reutilizável pelo futuro
+ * caminho de devolução (doc. saída).
+ */
+async function reverterReservasPedido(user, taskId, companyId) {
+  const reservas = await PedidosRepository.reservasPorPedido(taskId, companyId);
+  const revertidos = [];
+  for (const reserva of reservas) {
+    const quantidade = Number(reserva.reservado || 0);
+    if (!(quantidade > 0)) continue;
+    try {
+      await EstoqueService.registrarMovimento(user, {
+        tipo: "cancelamento",
+        produto_id: reserva.product_id,
+        armazem_id: reserva.armazem_id,
+        quantidade,
+        origem_tipo: "pedido",
+        origem_id: taskId,
+        observacao: `Cancelamento de reserva pedido #${taskId}`,
+      });
+      revertidos.push({
+        product_id: reserva.product_id,
+        armazem_id: reserva.armazem_id,
+        quantidade,
+      });
+    } catch (err) {
+      console.error(
+        `[Pedidos] Falha ao reverter reserva do produto ${reserva.product_id} do pedido #${taskId}:`,
+        err.message,
+      );
+    }
+  }
+  return revertidos;
+}
+
+const PedidosService = {
+  // Removido na reconciliação: `resolveFinancialStatus` duplicava
+  // `resolveStatus` (financeiro/service.js) com regra divergente —
+  // marcava PAGO por "concluído/entregue" ou nome de coluna do kanban.
+  // Entrega/conclusão NÃO é pagamento: PAGO só existe por recebimento
+  // registrado (ver financeiro/service.js, `resolveStatus`). Quem
+  // precisava do status financeiro de um pedido usava o financeiro.
+  async summary(user, filters = {}) {
+    // Os filtros NÃO alimentam o resumo (o bug antigo): o resumo é
+    // calculado no banco. O parâmetro fica por compatibilidade.
+    void filters;
+    const counts = await PedidosRepository.summary(user.company_id || null);
+    return buildResumoPedido(counts);
   },
 
   async getBoard(user) {
@@ -147,10 +279,22 @@ const PedidosService = {
       company_id: companyId,
       product_id: payload.product_id || null,
       cliente: payload.cliente || payload.customer_name || "",
-      sabor: payload.sabor || "Outro",
+      // Campos de chocolate (Passo 9): opcionais, sem defaults. Antes,
+      // todo pedido nascia carimbado como chocolate (`sabor: "Outro"`,
+      // `tipo_casca: "Preto"`, `qtd_casca: 1`) mesmo quando o produto não
+      // era chocolate — e o `tipo` do produto (Passo 4) é o que diz se
+      // esses campos fazem sentido. NULL = não informado / não aplicável;
+      // o validador já aceita nulo e o kanban exibe vazio (ver Board.jsx).
+      sabor: payload.sabor || null,
       tamanho: payload.tamanho || "",
-      tipo_casca: payload.tipo_casca || "Preto",
-      qtd_casca: parseInt(payload.qtd_casca || "1", 10) || 1,
+      tipo_casca: payload.tipo_casca || null,
+      qtd_casca:
+        payload.qtd_casca !== undefined &&
+        payload.qtd_casca !== null &&
+        payload.qtd_casca !== "" &&
+        !Number.isNaN(parseInt(payload.qtd_casca, 10))
+          ? parseInt(payload.qtd_casca, 10)
+          : null,
       quantidade: parseInt(payload.quantidade || "1", 10) || 1,
       valor_unitario:
         parseFloat(payload.valor_unitario || payload.price || 0) || 0,
@@ -161,6 +305,7 @@ const PedidosService = {
       customer_id: payload.customer_id || null,
       seller_id: payload.seller_id || null,
       source: payload.source || "interno",
+      aguardando_estoque: 0,
     });
 
     if (items.length) {
@@ -173,7 +318,39 @@ const PedidosService = {
       "Pedido criado" + (payload.customer_name ? ` para ${payload.customer_name}` : ""),
     );
 
-    await FinanceiroService.syncReceivableFromOrder(task, companyId);
+    // Reserva de estoque por item (parcial quando não há saldo suficiente).
+    // O pedido é criado mesmo sem estoque (decisão Davi, 2026-12-09) e nasce
+    // com a flag aguardando_estoque quando algum item não ficou coberto.
+    try {
+      const reserva = await reservarItensPedido(user, task.id, companyId, items);
+      if (!reserva.totalmenteCoberto) {
+        await PedidosRepository.setAguardandoEstoque(task.id, companyId, true);
+        await PedidosRepository.createActivity(
+          task.id,
+          user.id,
+          "Pedido aguardando estoque (saldo insuficiente para reserva total)",
+        );
+      }
+    } catch (err) {
+      console.error(
+        `[Pedidos] Falha ao reservar estoque do pedido #${task.id}:`,
+        err.message,
+      );
+      await PedidosRepository.setAguardandoEstoque(task.id, companyId, true);
+    }
+
+    // Ordem de produção (Indústria, passo 3): uma ordem por item com
+    // produto — o orçamento convertido passa por aqui e também gera a
+    // ordem. Nunca falha a criação do pedido: a geração é best-effort
+    // e o erro só é logado (ver gerarOrdensParaPedido).
+    try {
+      await IndustriaService.gerarOrdensParaPedido(user, task, items);
+    } catch (err) {
+      console.error(
+        `[Pedidos] Falha ao gerar ordens de produção do pedido #${task.id}:`,
+        err.message,
+      );
+    }
 
     return PedidosRepository.findTask(task.id, companyId);
   },
@@ -208,13 +385,29 @@ const PedidosService = {
       await PedidosRepository.replaceOrderItems(id, items, companyId);
     }
 
+    // Cancelamento via status_pagamento ("Cancelado") reverte as reservas.
+    // A troca de itens não re-reserva: reconciliação de itens fica para
+    // um próximo passo (ver relatório do lote).
+    if (
+      payload.status_pagamento &&
+      isCanceladoStatus(payload.status_pagamento) &&
+      !isCanceladoStatus(current.status_pagamento)
+    ) {
+      await reverterReservasPedido(user, id, companyId);
+      await PedidosRepository.setAguardandoEstoque(id, companyId, false);
+      await PedidosRepository.createActivity(
+        id,
+        user.id,
+        "Pedido cancelado — reservas de estoque revertidas",
+      );
+    }
+
     await PedidosRepository.createActivity(
       id,
       user.id,
       payload.title ? `Pedido atualizado: ${payload.title}` : "Pedido atualizado",
     );
 
-    await FinanceiroService.syncReceivableFromOrder(updated, companyId);
 
     return PedidosRepository.findTask(id, companyId);
   },
@@ -227,6 +420,7 @@ const PedidosService = {
         statusCode: 404,
       });
     }
+    await reverterReservasPedido(user, id, companyId);
     await PedidosRepository.deleteTask(id, companyId);
     await PedidosRepository.deleteOrderItems(id);
     await FinanceiroService.cancelReceivableForOrder(current, companyId);
@@ -243,8 +437,70 @@ const PedidosService = {
     }
     await PedidosRepository.moveTask(id, columnId, companyId);
     const moved = await PedidosRepository.findTask(id, companyId);
-    await FinanceiroService.syncReceivableFromOrder(moved, companyId);
+    const cols = await PedidosRepository.columnsFor(current.board_id, companyId);
+    const destino = cols.find((col) => Number(col.id) === Number(columnId));
+    if (destino && isCanceladoStatus(destino.name)) {
+      await reverterReservasPedido(user, id, companyId);
+      await PedidosRepository.setAguardandoEstoque(id, companyId, false);
+      await PedidosRepository.createActivity(
+        id,
+        user.id,
+        "Pedido cancelado — reservas de estoque revertidas",
+      );
+    }
     return moved;
+  },
+
+  /**
+   * Gatilho mínimo de saída de "aguardando estoque": reavalia os pedidos
+   * com a flag ligada e tenta reservar o restante de cada item. O pedido
+   * só sai de "aguardando estoque" quando TODOS os itens com produto ficam
+   * totalmente cobertos; cobertura parcial acumula a reserva e o pedido
+   * continua aguardando. Chamado pelo listener de entrada de estoque
+   * (ver _eventListeners.js). Nunca lança: falha por pedido é logada e o
+   * próximo pedido é avaliado.
+   */
+  async reavaliarPedidosAguardandoEstoque(companyId, produtoId = null) {
+    const usuarioSistema = { company_id: companyId, id: null };
+    const pedidos = await PedidosRepository.listAguardandoEstoque(companyId);
+    let liberados = 0;
+    for (const pedido of pedidos) {
+      try {
+        const items = await PedidosRepository.itemsForTask(pedido.id, companyId);
+        if (produtoId) {
+          const temProduto = items.some(
+            (it) => Number(it.product_id) === Number(produtoId),
+          );
+          if (!temProduto) continue;
+        }
+        const reservasAtuais = await PedidosRepository.reservasPorPedido(
+          pedido.id,
+          companyId,
+        );
+        const reserva = await reservarItensPedido(
+          usuarioSistema,
+          pedido.id,
+          companyId,
+          items,
+          reservasAtuais,
+        );
+        if (reserva.totalmenteCoberto) {
+          await PedidosRepository.setAguardandoEstoque(pedido.id, companyId, false);
+          await PedidosRepository.createActivity(
+            pedido.id,
+            null,
+            "Estoque reposto — pedido liberado (reservas completas)",
+          );
+          liberados += 1;
+        }
+      } catch (err) {
+        console.error(
+          `[Pedidos] Falha ao reavaliar pedido #${pedido.id}:`,
+          err.message,
+        );
+      }
+    }
+    return { avaliados: pedidos.length, liberados };
   },
 
   async addSubtasks(user, taskId, title) {
@@ -291,5 +547,7 @@ module.exports = {
   ...PedidosService,
   normalizePedidoPayload,
   buildResumoPedido,
-  resolveFinancialStatus: PedidosService.resolveFinancialStatus,
+  reverterReservasPedido,
+  reavaliarPedidosAguardandoEstoque: PedidosService.reavaliarPedidosAguardandoEstoque,
 };
+

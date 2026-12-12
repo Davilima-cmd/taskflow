@@ -1,6 +1,9 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config/env");
 const { isGlobalAdmin, resolveCompanyId, tenantError } = require("../utils/tenant");
+// requirePermission vive em server/utils/permissoes.js (módulo puro,
+// testável no CI) e é reexportado aqui para não quebrar os imports atuais.
+const { requirePermission } = require("../utils/permissoes");
 
 const JWT_SECRET = config.jwt.secret;
 
@@ -73,32 +76,6 @@ function requireRole(allowedRoles = []) {
     }
 
     return next();
-  };
-}
-
-function requirePermission(permission) {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({ error: "Usuário não autenticado." });
-    }
-
-    const explicitPermissions = new Set(
-      Array.isArray(req.user.permissions) ? req.user.permissions : [],
-    );
-    const roleName = String(req.user.role || "").toUpperCase();
-    const isAdmin = Boolean(req.user.is_admin) || roleName === "ADMIN";
-
-    if (
-      isAdmin ||
-      explicitPermissions.has(permission) ||
-      explicitPermissions.has("*")
-    ) {
-      return next();
-    }
-
-    return res
-      .status(403)
-      .json({ error: `Permissão necessária: ${permission}` });
   };
 }
 

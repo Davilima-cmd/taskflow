@@ -38,6 +38,11 @@ const EstoqueRepository = {
       sqlText += ` AND (p.name LIKE $${params.length - 2} OR p.description LIKE $${params.length - 1} OR p.category LIKE $${params.length})`;
     }
 
+    if (filters.tipo) {
+      params.push(String(filters.tipo).trim().toLowerCase());
+      sqlText += ` AND p.tipo = $${params.length}`;
+    }
+
     sqlText += " ORDER BY p.name ASC";
     const { rows } = await db.query(sqlText, params);
     return rows;
@@ -55,8 +60,8 @@ const EstoqueRepository = {
   async createProduto(data) {
     const companyId = requireCompanyId(data.company_id, "criar produto");
     const { rows } = await db.query(
-      `INSERT INTO products (name, description, price, category, image_url, company_id, sku, unidade, preco_custo, preco_venda, estoque_minimo, status, observacoes)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+      `INSERT INTO products (name, description, price, category, image_url, company_id, sku, unidade, preco_custo, preco_venda, estoque_minimo, status, observacoes, tipo)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
       [
         String(data.name || data.nome || "").trim(),
         data.description || data.observacoes || "",
@@ -71,6 +76,7 @@ const EstoqueRepository = {
         Number(data.estoque_minimo || 0),
         data.status || "ativo",
         data.observacoes ?? null,
+        String(data.tipo || "produzido").trim().toLowerCase() || "produzido",
       ],
     );
     return rows[0];
@@ -83,6 +89,7 @@ const EstoqueRepository = {
       "description",
       "price",
       "category",
+      "image_url",
       "sku",
       "unidade",
       "preco_custo",
@@ -90,6 +97,7 @@ const EstoqueRepository = {
       "estoque_minimo",
       "status",
       "observacoes",
+      "tipo",
     ];
     const sets = [];
     const params = [];
@@ -191,6 +199,29 @@ const EstoqueRepository = {
     const { rows } = await db.query(sqlText, params);
     return rows;
   },
+  /**
+   * Verifica se já existe movimento de um tipo/origem (idempotência de
+   * integrações: ex. a entrada de uma compra recebida não pode duplicar
+   * se o evento `compra_recebida` for emitido mais de uma vez).
+   */
+  async existeMovimentoOrigem(companyId, origemTipo, origemId, tipo, produtoId = null) {
+    const scope = requireCompanyId(companyId, "consultar movimento por origem");
+    const params = [
+      scope,
+      String(origemTipo || "").trim(),
+      Number(origemId),
+      String(tipo || "").trim().toLowerCase(),
+    ];
+    let sqlText = `SELECT TOP (1) id FROM movimentos_estoque
+      WHERE company_id = $1 AND origem_tipo = $2 AND origem_id = $3 AND tipo = $4`;
+    if (produtoId) {
+      params.push(Number(produtoId));
+      sqlText += ` AND product_id = $${params.length}`;
+    }
+    const { rows } = await db.query(sqlText, params);
+    return rows.length > 0;
+  },
+
   /**
    * Registra movimento de estoque e atualiza o saldo NA MESMA TRANSAÇÃO.
    * Transferência gera dois lançamentos (saída no depósito origem, entrada no
@@ -387,17 +418,6 @@ const EstoqueRepository = {
     );
     return rows[0] || null;
   },
-  /** Saldo atual de um produto em um depósito (ou null se nunca movimentado). */
-  async _loadSaldo(scopedQuery, companyId, produtoId, armazemId) {
-    const { rows } = await scopedQuery(
-      `SELECT TOP (1) * FROM saldos_estoque
-        WHERE company_id = $1 AND product_id = $2 AND armazem_id = $3 AND deleted_at IS NULL
-        ORDER BY id DESC`,
-      [companyId, produtoId, armazemId],
-    );
-    return rows[0] || null;
-  },
-
   async _saveSaldo(scopedQuery, { companyId, produtoId, armazemId, saldoAtual, proximo, minStock = 0 }) {
     if (saldoAtual && saldoAtual.id) {
       await scopedQuery(
@@ -459,6 +479,301 @@ const EstoqueRepository = {
         movimento.data || new Date().toISOString(),
       ],
     );
+  },
+
+  // ==========================================================================
+  // Balanço de estoque (Passo 4): contagem → conferência → aplicação.
+  // ==========================================================================
+
+  /** Cria o balanço (EM_CONTAGEM) com os itens e o snapshot do sistema. */
+  async createBalanco(data) {
+    const companyId = requireCompanyId(data.company_id, "criar balanço");
+    const armazemId = Number(data.armazem_id);
+    if (!armazemId) {
+      throw domainError("Depósito do balanço é obrigatório.");
+    }
+    const itens = Array.isArray(data.itens) ? data.itens : [];
+    if (!itens.length) {
+      throw domainError("O balanço precisa de ao menos um item contado.");
+    }
+
+    return db.transaction(async ({ query }) => {
+      const { rows } = await query(
+        `INSERT INTO balancos (company_id, armazem_id, status, criado_por, observacoes, created_at, updated_at)
+         VALUES ($1, $2, 'EM_CONTAGEM', $3, $4, GETDATE(), GETDATE()) RETURNING *`,
+        [
+          companyId,
+          armazemId,
+          data.criado_por ?? null,
+          data.observacoes ?? null,
+        ],
+      );
+      const balanco = rows[0];
+
+      for (const item of itens) {
+        await query(
+          `INSERT INTO balancos_itens (balanco_id, company_id, product_id, quantidade_sistema, quantidade_contada, created_at)
+           VALUES ($1, $2, $3, $4, $5, GETDATE())`,
+          [
+            balanco.id,
+            companyId,
+            Number(item.product_id),
+            Number(item.quantidade_sistema || 0),
+            Number(item.quantidade_contada || 0),
+          ],
+        );
+      }
+      return balanco;
+    });
+  },
+
+  async listBalancos(companyId, filters = {}) {
+    const scope = requireCompanyId(companyId, "listar balanços");
+    const params = [scope];
+    let sqlText = `SELECT b.*, a.nome AS armazem_nome,
+        (SELECT COUNT(*) FROM balancos_itens bi WHERE bi.balanco_id = b.id) AS total_itens,
+        (SELECT COUNT(*) FROM balancos_itens bi WHERE bi.balanco_id = b.id AND bi.quantidade_contada <> bi.quantidade_sistema) AS itens_com_diferenca
+      FROM balancos b
+      LEFT JOIN armazens a ON a.id = b.armazem_id
+      WHERE b.deleted_at IS NULL AND b.company_id = $1`;
+    if (filters.status) {
+      params.push(String(filters.status).trim().toUpperCase());
+      sqlText += ` AND b.status = $${params.length}`;
+    }
+    if (filters.armazem_id) {
+      params.push(Number(filters.armazem_id));
+      sqlText += ` AND b.armazem_id = $${params.length}`;
+    }
+    sqlText += " ORDER BY b.created_at DESC, b.id DESC";
+    const { rows } = await db.query(sqlText, params);
+    return rows;
+  },
+
+  async findBalancoById(id, companyId) {
+    const scope = requireCompanyId(companyId, "consultar balanço");
+    const { rows } = await db.query(
+      `SELECT b.*, a.nome AS armazem_nome FROM balancos b
+        LEFT JOIN armazens a ON a.id = b.armazem_id
+        WHERE b.id = $1 AND b.company_id = $2 AND b.deleted_at IS NULL`,
+      [id, scope],
+    );
+    const balanco = rows[0] || null;
+    if (!balanco) return null;
+    const { rows: itens } = await db.query(
+      `SELECT bi.*, p.name AS product_name
+         FROM balancos_itens bi
+         LEFT JOIN products p ON p.id = bi.product_id
+        WHERE bi.balanco_id = $1 AND bi.company_id = $2
+        ORDER BY bi.id ASC`,
+      [balanco.id, scope],
+    );
+    return { ...balanco, itens };
+  },
+
+  /**
+   * Transição de status com guarda: só muda se o status atual estiver
+   * na lista esperada. Devolve false quando o balanço não está no
+   * estado esperado (o service transforma em 409 com o status atual).
+   */
+  async transicionarBalanco(id, companyId, deStatus, paraStatus, extra = {}) {
+    const scope = requireCompanyId(companyId, "transicionar balanço");
+    const params = [paraStatus];
+    const sets = ["status = $1", "updated_at = GETDATE()"];
+    if (extra.conferido_por !== undefined) {
+      params.push(extra.conferido_por);
+      sets.push(`conferido_por = $${params.length}`);
+    }
+    const placeholders = (Array.isArray(deStatus) ? deStatus : [deStatus]).map(
+      (status) => {
+        params.push(String(status).trim().toUpperCase());
+        return `$${params.length}`;
+      },
+    );
+    params.push(Number(id), scope);
+    const { rowCount } = await db.query(
+      `UPDATE balancos SET ${sets.join(", ")}
+        WHERE id = $${params.length - 1} AND company_id = $${params.length}
+          AND deleted_at IS NULL AND status IN (${placeholders.join(", ")})`,
+      params,
+    );
+    return rowCount > 0;
+  },
+
+  /**
+   * Reivindica o balanço para aplicação: trava a linha (UPDLOCK,
+   * ROWLOCK) e muda EM_CONFERENCIA (ou APLICANDO, na retomada) para
+   * APLICANDO, na mesma transação. Devolve null quando o balanço não
+   * está em estado aplicável — o service lê o status atual para o erro.
+   */
+  async claimBalancoParaAplicacao(id, companyId) {
+    const scope = requireCompanyId(companyId, "aplicar balanço");
+    return db.transaction(async ({ query }) => {
+      const { rows } = await query(
+        `SELECT TOP (1) * FROM balancos WITH (UPDLOCK, ROWLOCK)
+           WHERE id = $1 AND company_id = $2 AND deleted_at IS NULL`,
+        [Number(id), scope],
+      );
+      const balanco = rows[0] || null;
+      if (!balanco) return null;
+      if (
+        balanco.status !== "EM_CONFERENCIA" &&
+        balanco.status !== "APLICANDO"
+      ) {
+        return null;
+      }
+      await query(
+        `UPDATE balancos SET status = 'APLICANDO', updated_at = GETDATE()
+          WHERE id = $1 AND company_id = $2`,
+        [Number(id), scope],
+      );
+      const { rows: itens } = await query(
+        `SELECT bi.*, p.name AS product_name
+           FROM balancos_itens bi
+           LEFT JOIN products p ON p.id = bi.product_id
+          WHERE bi.balanco_id = $1 AND bi.company_id = $2
+          ORDER BY bi.id ASC`,
+        [Number(id), scope],
+      );
+      return { ...balanco, status: "APLICANDO", itens };
+    });
+  },
+
+  async marcarBalancoAplicado(id, companyId, aplicadoPor) {
+    const scope = requireCompanyId(companyId, "aplicar balanço");
+    const { rowCount } = await db.query(
+      `UPDATE balancos
+          SET status = 'APLICADO', aplicado_em = GETDATE(), aplicado_por = $1,
+              updated_at = GETDATE()
+        WHERE id = $2 AND company_id = $3 AND deleted_at IS NULL`,
+      [aplicadoPor ?? null, Number(id), scope],
+    );
+    return rowCount > 0;
+  },
+
+  /**
+   * Corrige a contagem de um item — só enquanto o balanço está em
+   * EM_CONTAGEM (a guarda vive no WHERE, via EXISTS).
+   */
+  async updateBalancoItem(itemId, balancoId, companyId, quantidadeContada) {
+    const scope = requireCompanyId(companyId, "editar contagem do balanço");
+    const { rowCount } = await db.query(
+      `UPDATE balancos_itens SET quantidade_contada = $1
+        WHERE id = $2 AND balanco_id = $3 AND company_id = $4
+          AND EXISTS (
+            SELECT 1 FROM balancos b
+             WHERE b.id = $3 AND b.company_id = $4
+               AND b.deleted_at IS NULL AND b.status = 'EM_CONTAGEM'
+          )`,
+      [Number(quantidadeContada), Number(itemId), Number(balancoId), scope],
+    );
+    return rowCount > 0;
+  },
+
+  // ==========================================================================
+  // Reprocessamento de estoque (Passo 4): saldos refeitos dos movimentos.
+  // ==========================================================================
+
+  /**
+   * Recalcula `saldos_estoque` a partir de `movimentos_estoque` (tudo ou
+   * um produto/depósito). A trava é dupla: sp_getapplock (entre
+   * instâncias, dono = transação) + a trava em memória do service
+   * (nesta instância). Só os saldos divergentes são regravados; o
+   * retorno traz o antes/depois de cada saldo avaliado.
+   */
+  async reprocessarEstoque(companyId, { produtoId = null, armazemId = null } = {}) {
+    const scope = requireCompanyId(companyId, "reprocessar estoque");
+    const {
+      recomputeSaldos,
+      diffSaldos,
+      buildReprocessamentoLockKey,
+    } = require("./reprocessamento");
+    const lockKey = buildReprocessamentoLockKey(scope, produtoId, armazemId);
+
+    return db.transaction(async ({ query }) => {
+      const lockRes = await query(
+        `DECLARE @r INT;
+         EXEC @r = sp_getapplock @Resource = $1, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 5000;
+         SELECT @r AS r`,
+        [lockKey],
+      );
+      const lockResult = Number(lockRes.rows[0] && lockRes.rows[0].r);
+      if (lockResult < 0) {
+        throw Object.assign(
+          new Error(
+            "Já existe um reprocessamento de estoque em andamento para este escopo. Tente novamente em instantes.",
+          ),
+          { statusCode: 409 },
+        );
+      }
+
+      const params = [scope];
+      let sqlMovimentos = `SELECT id, product_id, armazem_id, armazem_destino_id, tipo, quantidade
+        FROM movimentos_estoque WHERE company_id = $1`;
+      if (produtoId) {
+        params.push(Number(produtoId));
+        sqlMovimentos += ` AND product_id = $${params.length}`;
+      }
+      if (armazemId) {
+        params.push(Number(armazemId));
+        sqlMovimentos += ` AND armazem_id = $${params.length}`;
+      }
+      sqlMovimentos += " ORDER BY id ASC";
+      const { rows: movimentos } = await query(sqlMovimentos, params);
+
+      const { saldos: calculados, ignorados } = recomputeSaldos(movimentos);
+
+      const paramsSaldos = [scope];
+      let sqlSaldos = `SELECT product_id, armazem_id, quantity, reserved_quantity, available_quantity
+        FROM saldos_estoque WHERE company_id = $1 AND deleted_at IS NULL`;
+      if (produtoId) {
+        paramsSaldos.push(Number(produtoId));
+        sqlSaldos += ` AND product_id = $${paramsSaldos.length}`;
+      }
+      if (armazemId) {
+        paramsSaldos.push(Number(armazemId));
+        sqlSaldos += ` AND armazem_id = $${paramsSaldos.length}`;
+      }
+      const { rows: atuais } = await query(sqlSaldos, paramsSaldos);
+
+      const divergencias = diffSaldos(calculados, atuais);
+
+      let corrigidos = 0;
+      for (const divergencia of divergencias) {
+        if (!divergencia.divergente) continue;
+        const { rows: prodRows } = await query(
+          `SELECT COALESCE(estoque_minimo, 0) AS estoque_minimo FROM products
+            WHERE id = $1 AND company_id = $2`,
+          [divergencia.product_id, scope],
+        );
+        const minStock = prodRows[0]
+          ? Number(prodRows[0].estoque_minimo || 0)
+          : 0;
+        const saldoAtual = await this._loadSaldo(
+          query,
+          scope,
+          divergencia.product_id,
+          divergencia.armazem_id,
+        );
+        await this._saveSaldo(query, {
+          companyId: scope,
+          produtoId: divergencia.product_id,
+          armazemId: divergencia.armazem_id,
+          saldoAtual,
+          proximo: divergencia.depois,
+          minStock,
+        });
+        corrigidos += 1;
+      }
+
+      return {
+        escopo: { produto_id: produtoId, armazem_id: armazemId },
+        movimentos_reprocessados: movimentos.length,
+        movimentos_ignorados: ignorados,
+        saldos_avaliados: divergencias.length,
+        saldos_corrigidos: corrigidos,
+        divergencias,
+      };
+    });
   },
 };
 

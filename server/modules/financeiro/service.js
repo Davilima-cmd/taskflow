@@ -53,12 +53,18 @@ const FinanceiroService = {
     const amount = parseFloat(task.valor_total || 0) || 0;
     if (amount <= 0) return null;
 
-    const status = resolveStatus(task);
     const existing = await FinanceiroRepository.findByReference(
       "pedido",
       task.id,
       companyId,
     );
+
+    // Um título já baixado (PAGO) nunca volta a PENDENTE/ATRASADO por
+    // sincronização: a baixa só existe porque há um recebimento registrado
+    // (ver registrarRecebimento). A sincronização só atualiza valor,
+    // descrição, forma de pagamento e vencimento.
+    const status =
+      existing && existing.status === "PAGO" ? "PAGO" : resolveStatus(task);
 
     const cliente = task.cliente || task.customer_name || "Cliente Balcão";
     const description = `Pedido #${task.id} - ${cliente}`;
@@ -70,7 +76,7 @@ const FinanceiroService = {
         description,
         payment_method: task.forma_pagamento || existing.payment_method,
         due_date: task.due_date || existing.due_date,
-        paid_at: status === "PAGO" ? new Date() : null,
+        paid_at: status === "PAGO" ? existing.paid_at || new Date() : null,
         company_id: companyId,
       });
     }
@@ -109,6 +115,78 @@ const FinanceiroService = {
     return null;
   },
 
+  /**
+   * Registra o recebimento (baixa) de um título a receber.
+   * Caminho único que cria PAGO (ver FinanceiroRepository.registrarRecebimento):
+   * grava a linha em `recebimentos` e marca o título como PAGO na mesma
+   * transação. Idempotente — um título só tem um recebimento.
+   */
+  async registrarRecebimento({
+    financialRecordId,
+    companyId,
+    forma_pagamento = "",
+    origem = "manual",
+    observacao = null,
+  }) {
+    return FinanceiroRepository.registrarRecebimento({
+      financialRecordId,
+      companyId,
+      forma_pagamento,
+      origem,
+      observacao,
+    });
+  },
+
+  /**
+   * Baixa do contas a receber de um pedido — contrato do listener
+   * `pedido_pago` do Event Bus (server/modules/_eventListeners.js).
+   *
+   * Payload: { companyId, pedidoId } (+ opcionais: forma_pagamento,
+   * origem, observacao). Aceita também os aliases snake_case
+   * (company_id / pedido_id), padrão dos emissores atuais.
+   *
+   * Localiza o recebível pelo vínculo que syncReceivableFromOrder cria
+   * (reference_type "pedido" + reference_id = id do pedido) e dá baixa
+   * nele com um registro de recebimento de verdade (tabela
+   * `recebimentos`) — nunca por string de status. Sem recebível para o
+   * pedido, não faz nada destrutivo: loga e retorna null. Idempotente:
+   * chamar de novo para um título já baixado devolve o recebimento
+   * existente, sem duplicar.
+   */
+  async processaBaixaReceber(payload = {}) {
+    const companyId = payload.companyId ?? payload.company_id ?? null;
+    const pedidoId = payload.pedidoId ?? payload.pedido_id ?? null;
+    if (!pedidoId) {
+      console.log(
+        "[Financeiro] processaBaixaReceber sem pedidoId; nada a baixar.",
+      );
+      return null;
+    }
+
+    const titulo = await FinanceiroRepository.findByReference(
+      "pedido",
+      pedidoId,
+      companyId,
+    );
+    if (!titulo) {
+      console.log(
+        `[Financeiro] processaBaixaReceber: sem recebível para o pedido #${pedidoId}; nada a baixar.`,
+      );
+      return null;
+    }
+
+    const { recebimento, titulo: tituloBaixado } =
+      await FinanceiroRepository.registrarRecebimento({
+        financialRecordId: titulo.id,
+        companyId,
+        forma_pagamento:
+          payload.forma_pagamento || titulo.payment_method || "",
+        origem: payload.origem || "pedido_pago",
+        observacao: payload.observacao || null,
+      });
+    return { recebimento, titulo: tituloBaixado };
+  },
+
   async list(user, filters = {}) {
     const kind = filters.kind === "payable" ? "DESPESA" : "RECEITA";
     if (
@@ -144,8 +222,15 @@ const FinanceiroService = {
       });
     }
 
+    // Um lançamento não nasce PAGO: PAGO só existe via recebimento
+    // registrado (registrarRecebimento). Quem cria um título já recebido
+    // deve criar como PENDENTE e dar baixa em seguida (markPaid).
+    const status =
+      normalized.status === "PAGO" ? "PENDENTE" : normalized.status;
+
     return FinanceiroRepository.create({
       ...normalized,
+      status,
       type: normalized.type,
       amount,
       company_id: user.company_id || null,
@@ -166,13 +251,19 @@ const FinanceiroService = {
       ...normalizeFinanceiroPayload({ ...current, ...payload }),
     };
 
+    // A baixa não acontece por edição direta do status: PAGO só existe
+    // via recebimento registrado (registrarRecebimento / markPaid).
+    if (next.status === "PAGO" && current.status !== "PAGO") {
+      next.status = current.status;
+    }
+
     return FinanceiroRepository.update(id, {
       ...next,
       company_id: companyId,
     });
   },
 
-  async markPaid(user, id) {
+  async markPaid(user, id, opts = {}) {
     const companyId = user.company_id || null;
     const current = await FinanceiroRepository.find(id, companyId);
     if (!current) {
@@ -181,11 +272,28 @@ const FinanceiroService = {
       });
     }
 
-    return FinanceiroRepository.update(id, {
-      status: "PAGO",
-      paid_at: new Date(),
-      company_id: companyId,
+    // Baixa por tipo: RECEITA registra o recebimento, DESPESA registra o
+    // pagamento (tabela `pagamentos`, migration 008). Sem linha de baixa,
+    // não há PAGO — nos dois lados.
+    if (String(current.type || "").toUpperCase() === "DESPESA") {
+      const { titulo } = await FinanceiroRepository.registrarPagamento({
+        financialRecordId: id,
+        companyId,
+        forma_pagamento: opts.forma_pagamento || current.payment_method || "",
+        origem: opts.origem || "manual",
+        observacao: opts.observacao || null,
+      });
+      return titulo;
+    }
+
+    const { titulo } = await FinanceiroRepository.registrarRecebimento({
+      financialRecordId: id,
+      companyId,
+      forma_pagamento: opts.forma_pagamento || current.payment_method || "",
+      origem: opts.origem || "manual",
+      observacao: opts.observacao || null,
     });
+    return titulo;
   },
 
   async cancel(user, id) {
@@ -227,12 +335,12 @@ function resolveStatus(task) {
   const pag = String(task.status_pagamento || "").toLowerCase();
   if (pag.includes("cancel")) return "CANCELADO";
 
-  const isPaid =
-    pag.includes("pago") ||
-    pag.includes("conclu") ||
-    pag.includes("entregue");
-
-  if (isPaid) return "PAGO";
+  // Entrega/conclusão NÃO é pagamento: PAGO só existe quando há um
+  // recebimento registrado (registrarRecebimento / processaBaixaReceber).
+  // Por isso esta função nunca retorna "PAGO" — nem por status_pagamento
+  // "pago"/"concluído"/"entregue", nem por nome de coluna do kanban
+  // (que nem chega aqui). Um título já PAGO é preservado por
+  // syncReceivableFromOrder, não por esta função.
 
   if (task.due_date) {
     const due = new Date(task.due_date);
@@ -249,21 +357,29 @@ module.exports = {
   ...FinanceiroService,
   normalizeFinanceiroPayload,
   buildResumoFinanceiro,
-  markPaidForReference: async function (referenceType, referenceId, companyId) {
+  resolveStatus,
+  markPaidForReference: async function (
+    referenceType,
+    referenceId,
+    companyId,
+    opts = {},
+  ) {
     const record = await FinanceiroRepository.findByReference(
       referenceType,
       referenceId,
       companyId,
     );
 
-    if (record) {
-      return FinanceiroRepository.update(record.id, {
-        status: "PAGO",
-        paid_at: new Date(),
-        company_id: companyId,
-      });
-    }
+    if (!record) return null;
 
-    return null;
+    // Baixa por referência: registra o recebimento e só então marca PAGO.
+    const { titulo } = await FinanceiroRepository.registrarRecebimento({
+      financialRecordId: record.id,
+      companyId,
+      forma_pagamento: opts.forma_pagamento || record.payment_method || "",
+      origem: opts.origem || "manual",
+      observacao: opts.observacao || null,
+    });
+    return titulo;
   },
 };

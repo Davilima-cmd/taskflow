@@ -1,4 +1,9 @@
-const bcrypt = require("bcryptjs");
+// Reconciliação: `bcrypt` (não `bcryptjs`) — as APIs hash/compare são
+// compatíveis e `bcrypt` já é dependência declarada do servidor (o
+// `auth.js` usa `bcrypt`); hashes existentes continuam legíveis.
+// `bcryptjs` segue em server/package.json/lockfile até o Davi rodar
+// `npm uninstall bcryptjs pg express-session` (ver PR #1).
+const bcrypt = require("bcrypt");
 const UsuariosRepository = require("./repository");
 
 function normalizeUsuarioPayload(payload = {}) {

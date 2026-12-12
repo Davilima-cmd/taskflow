@@ -5,6 +5,14 @@ const db = require("../db");
 const config = require("../config/env");
 const companiesRepository = require("../modules/companies/companiesRepository");
 const { requireAuth } = require("../middleware/requireAuth");
+const {
+  getPermissionsForRole,
+  resolveEffectivePermissions,
+  normalizePermissionList,
+  groupPermissionRows,
+  PERMISSION_CATALOG,
+  requirePermission,
+} = require("../utils/permissoes");
 const rateLimit = require("../middleware/rateLimiter");
 
 const router = express.Router();
@@ -25,70 +33,17 @@ const PALETTE = [
   "#a855f7",
 ];
 
-const ROLE_PERMISSIONS = {
-  ADMIN: [
-    "*",
-    "integracao.cliente.visualizar",
-    "integracao.cliente.criar",
-    "integracao.grupo.visualizar",
-    "integracao.grupo.criar",
-    "estoque.produto.visualizar",
-    "estoque.produto.criar",
-    "estoque.produto.editar",
-    "estoque.produto.remover",
-    "estoque.armazem.visualizar",
-    "estoque.armazem.criar",
-    "estoque.saldo.visualizar",
-    "estoque.movimento.criar",
-    "faturamento.visualizar",
-    "faturamento.criar",
-    "faturamento.editar",
-    "faturamento.remover",
-    "compras.visualizar",
-    "compras.criar",
-    "compras.editar",
-    "compras.remover",
-  ],
-  VENDEDOR: [
-    "integracao.cliente.visualizar",
-    "integracao.cliente.criar",
-    "integracao.grupo.visualizar",
-  ],
-  COMPRADOR: [
-    "integracao.grupo.visualizar",
-    "estoque.produto.visualizar",
-    "estoque.armazem.visualizar",
-    "compras.visualizar",
-    "compras.criar",
-    "compras.editar",
-  ],
-  FINANCEIRO: [
-    "integracao.cliente.visualizar",
-    "integracao.fornecedor.visualizar",
-    "faturamento.visualizar",
-    "faturamento.criar",
-    "faturamento.editar",
-    "faturamento.remover",
-    "compras.visualizar",
-  ],
-  ESTOQUISTA: [
-    "estoque.produto.visualizar",
-    "estoque.produto.editar",
-    "estoque.armazem.visualizar",
-    "estoque.saldo.visualizar",
-    "estoque.movimento.criar",
-  ],
-};
-
-function getPermissionsForRole(role) {
-  const normalizedRole = String(role || "USER").toUpperCase();
-  return ROLE_PERMISSIONS[normalizedRole] || [];
-}
+// Pacotes por cargo, catálogo e resolução de permissões efetivas vivem em
+// server/utils/permissoes.js (módulo puro, testável no CI). O mapa antigo
+// ficava aqui; o conteúdo foi movido sem mudança de comportamento, com os
+// acréscimos do Passo 6: cargo GERENTE (antes referenciado mas inexistente),
+// permissões pedidos.* e integracao.fornecedor.* / usuario.* / permissoes.*.
 
 function generateToken(user) {
-  const permissions = Array.isArray(user.permissions)
-    ? user.permissions
-    : getPermissionsForRole(user.role);
+  // Permissões DO USUÁRIO quando ele já foi configurado no painel
+  // (permissoes_personalizadas); senão, o pacote do cargo. O comportamento
+  // para usuários sem permissões explícitas não muda.
+  const permissions = resolveEffectivePermissions(user);
 
   return jwt.sign(
     {
@@ -104,6 +59,47 @@ function generateToken(user) {
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN },
   );
+}
+
+/**
+ * Permissões explícitas de um usuário (migration 009).
+ *
+ * Devolve `{ permissions: [codigos], personalizadas: bool }`. Falha
+ * fechada para o pacote do cargo: se as tabelas ainda não existem
+ * (migration 009 pendente) ou a consulta falha, devolve lista vazia +
+ * `personalizadas: false` e o login segue com o pacote do cargo — o
+ * login nunca pode quebrar por causa do painel de permissões.
+ */
+async function loadUserPermissions(userId) {
+  try {
+    const flagResult = await db.query(
+      "SELECT permissoes_personalizadas FROM users WHERE id = $1",
+      [userId],
+    );
+    const flagRow = flagResult.rows[0];
+    const personalizadas = Boolean(
+      flagRow && flagRow.permissoes_personalizadas,
+    );
+
+    const permResult = await db.query(
+      `SELECT p.codigo
+         FROM usuario_permissoes up
+         JOIN permissoes p ON p.id = up.permissao_id
+        WHERE up.user_id = $1
+        ORDER BY p.codigo`,
+      [userId],
+    );
+    return {
+      permissions: permResult.rows.map((r) => r.codigo),
+      personalizadas,
+    };
+  } catch (err) {
+    console.warn(
+      "⚠️ Não foi possível carregar permissões explícitas do usuário " +
+        `${userId} (seguindo com o pacote do cargo): ${err.message}`,
+    );
+    return { permissions: [], personalizadas: false };
+  }
 }
 
 // 1. Registro de Usuário (Retorna o Usuário + Token)
@@ -220,6 +216,11 @@ router.post("/login", loginLimiter, async (req, res) => {
     const userRole = row.role || "USER";
     const isAdmin = userRole === "ADMIN";
 
+    // Permissões DO USUÁRIO (tabela usuario_permissoes, migration 009).
+    // Sem configuração explícita, loadUserPermissions devolve lista vazia
+    // + personalizadas=false e o token leva o pacote do cargo.
+    const explicit = await loadUserPermissions(row.id);
+
     const userPayload = {
       id: row.id,
       name: row.name,
@@ -229,7 +230,12 @@ router.post("/login", loginLimiter, async (req, res) => {
       company_id: row.company_id,
       tenant_id: row.company_id || row.tenant_id || null,
       is_admin: isAdmin,
-      permissions: getPermissionsForRole(userRole),
+      permissoes_personalizadas: explicit.personalizadas,
+      permissions: resolveEffectivePermissions({
+        role: userRole,
+        permissions: explicit.permissions,
+        permissoes_personalizadas: explicit.personalizadas,
+      }),
     };
 
     // Gera o Token JWT
@@ -295,4 +301,164 @@ router.get("/users", requireAuth, async (req, res) => {
   }
 });
 
+// 6. Catálogo de permissões (painel de controle de usuários).
+// Fonte: tabela `permissoes` (migration 009); sem ela, o catálogo
+// estático de server/utils/permissoes.js.
+router.get("/permissoes/catalogo", requireAuth, async (req, res) => {
+  try {
+    const result = await db.query(
+      "SELECT codigo, modulo, descricao FROM permissoes ORDER BY modulo, codigo",
+    );
+    if (!result.rows.length) return res.json(PERMISSION_CATALOG);
+    return res.json(groupPermissionRows(result.rows));
+  } catch (err) {
+    return res.json(PERMISSION_CATALOG);
+  }
+});
+
+// 7. Permissões de um usuário (painel de controle).
+// Só quem pode gerenciar permissões (ADMIN tem "*" e passa). O alvo tem
+// que ser da mesma empresa, salvo admin global.
+router.get(
+  "/users/:id/permissoes",
+  requireAuth,
+  requirePermission("integracao.permissoes.gerenciar"),
+  async (req, res) => {
+    const userId = Number.parseInt(req.params.id, 10);
+    if (!userId) {
+      return res.status(400).json({ error: "Usuário inválido." });
+    }
+    try {
+      const target = await db.query(
+        "SELECT id, name, email, role, company_id FROM users WHERE id = $1",
+        [userId],
+      );
+      const targetUser = target.rows[0];
+      if (!targetUser) {
+        return res.status(404).json({ error: "Usuário não encontrado." });
+      }
+      if (
+        !req.user.is_admin &&
+        req.user.company_id &&
+        targetUser.company_id !== req.user.company_id
+      ) {
+        return res
+          .status(403)
+          .json({ error: "Usuário de outra empresa." });
+      }
+
+      const explicit = await loadUserPermissions(userId);
+      return res.json({
+        user: {
+          id: targetUser.id,
+          name: targetUser.name,
+          email: targetUser.email,
+          role: targetUser.role,
+        },
+        permissoes_personalizadas: explicit.personalizadas,
+        permissoes_explicitas: explicit.permissions,
+        permissoes: resolveEffectivePermissions({
+          role: targetUser.role,
+          permissions: explicit.permissions,
+          permissoes_personalizadas: explicit.personalizadas,
+        }),
+        pacote_cargo: getPermissionsForRole(targetUser.role),
+      });
+    } catch (err) {
+      console.error("❌ Erro ao buscar permissões do usuário:", err);
+      return res
+        .status(500)
+        .json({ error: "Erro ao buscar permissões do usuário." });
+    }
+  },
+);
+
+// 8. Salvar permissões de um usuário (painel de controle).
+// Substitui o conjunto explícito em transação e liga o flag
+// `permissoes_personalizadas`: a partir daqui o login usa exatamente
+// esta lista. Códigos desconhecidos rejeitam a requisição (400).
+// A permissão passa a valer no próximo login (o JWT atual, de 7 dias,
+// continua com as permissões de quando foi emitido).
+router.put(
+  "/users/:id/permissoes",
+  requireAuth,
+  requirePermission("integracao.permissoes.gerenciar"),
+  async (req, res) => {
+    const userId = Number.parseInt(req.params.id, 10);
+    if (!userId) {
+      return res.status(400).json({ error: "Usuário inválido." });
+    }
+    if (!req.body || !Array.isArray(req.body.permissoes)) {
+      return res
+        .status(400)
+        .json({ error: "permissoes deve ser uma lista de códigos." });
+    }
+    const { valid, invalid } = normalizePermissionList(req.body.permissoes);
+    if (invalid.length > 0) {
+      return res.status(400).json({
+        error: `Permissões desconhecidas: ${invalid.join(", ")}`,
+      });
+    }
+    try {
+      const target = await db.query(
+        "SELECT id, name, email, role, company_id FROM users WHERE id = $1",
+        [userId],
+      );
+      const targetUser = target.rows[0];
+      if (!targetUser) {
+        return res.status(404).json({ error: "Usuário não encontrado." });
+      }
+      if (
+        !req.user.is_admin &&
+        req.user.company_id &&
+        targetUser.company_id !== req.user.company_id
+      ) {
+        return res
+          .status(403)
+          .json({ error: "Usuário de outra empresa." });
+      }
+
+      await db.transaction(async ({ query }) => {
+        await query("DELETE FROM usuario_permissoes WHERE user_id = $1", [
+          userId,
+        ]);
+        for (const codigo of valid) {
+          await query(
+            `INSERT INTO usuario_permissoes
+               (user_id, permissao_id, company_id, concedida_por)
+             SELECT $1, id, $2, $3 FROM permissoes WHERE codigo = $4`,
+            [userId, targetUser.company_id, req.user.id, codigo],
+          );
+        }
+        await query(
+          "UPDATE users SET permissoes_personalizadas = 1 WHERE id = $1",
+          [userId],
+        );
+      });
+
+      return res.json({
+        user: {
+          id: targetUser.id,
+          name: targetUser.name,
+          email: targetUser.email,
+          role: targetUser.role,
+        },
+        permissoes_personalizadas: true,
+        permissoes_explicitas: valid,
+        permissoes: valid,
+        pacote_cargo: getPermissionsForRole(targetUser.role),
+      });
+    } catch (err) {
+      console.error("❌ Erro ao salvar permissões do usuário:", err);
+      return res
+        .status(500)
+        .json({ error: "Erro ao salvar permissões do usuário." });
+    }
+  },
+);
+
 module.exports = router;
+module.exports.generateToken = generateToken;
+module.exports.loadUserPermissions = loadUserPermissions;
+module.exports.getPermissionsForRole = getPermissionsForRole;
+module.exports.resolveEffectivePermissions = resolveEffectivePermissions;

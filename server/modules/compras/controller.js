@@ -104,7 +104,11 @@ class ComprasController {
   async receive(req, res) {
     try {
       return res.json(
-        await ComprasService.receive(req.user, req.params.id),
+        await ComprasService.receive(
+          req.user,
+          req.params.id,
+          req.body?.itens || req.body?.items || [],
+        ),
       );
     } catch (error) {
       console.error("[ComprasController.receive]:", error);

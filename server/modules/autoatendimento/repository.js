@@ -112,6 +112,21 @@ const AutoAtendimentoRepository = {
     }
   },
 
+  // Cliente por id (acompanhamento público — passo 8): o pedido já traz
+  // o customer_id; o telefone só é comparado em dígitos no service.
+  async findCustomerById(id, companyId) {
+    if (!id) return null;
+    const params = [id];
+    let sqlText =
+      "SELECT * FROM customers WHERE id = $1 AND deleted_at IS NULL";
+    if (companyId) {
+      params.push(companyId);
+      sqlText += " AND company_id = $2";
+    }
+    const { rows } = await db.query(sqlText, params);
+    return rows[0] || null;
+  },
+
   async existingCustomer(phone, companyId) {
     if (!phone) return null;
     const params = [`%${phone}%`];
@@ -178,6 +193,29 @@ const AutoAtendimentoRepository = {
       [orderId],
     );
     return rows;
+  },
+
+  // Itens do pedido (acompanhamento público — passo 8).
+  async itemsForOrder(orderId) {
+    const { rows } = await db.query(
+      `SELECT id, product_id, product_name, quantity, price, subtotal
+       FROM order_items WHERE task_id = $1 ORDER BY id`,
+      [orderId],
+    );
+    return rows;
+  },
+
+  // Último doc. saída do pedido (acompanhamento público — passo 8).
+  // A tabela `documentos_saida` existe desde a migration 005 (passo 2).
+  async documentoSaidaForPedido(pedidoId, companyId) {
+    const { rows } = await db.query(
+      `SELECT id, status, valor_total, created_at
+       FROM documentos_saida
+       WHERE pedido_id = $1 AND company_id = $2
+       ORDER BY created_at DESC LIMIT 1`,
+      [pedidoId, companyId],
+    );
+    return rows[0] || null;
   },
 
   async findPublicOrder(orderId, companyId) {

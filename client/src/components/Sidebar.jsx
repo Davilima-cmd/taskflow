@@ -24,9 +24,14 @@ const NAV_GROUPS = [
     items: [
       { to: '/vendedores', icon: 'groups', label: 'Vendedores' },
       { to: '/financeiro', icon: 'account_balance_wallet', label: 'Financeiro', adminOnly: true },
+      { to: '/financeiro/conciliacao', icon: 'account_balance', label: 'Conciliação', adminOnly: true },
+      { to: '/financeiro/relatorios', icon: 'assessment', label: 'Relatórios Financeiros', adminOnly: true },
       { to: '/users', icon: 'manage_accounts', label: 'Usuários' },
       { to: '/autoatendimento', icon: 'qr_code_scanner', label: 'Autoatendimento' },
       { to: '/chat', icon: 'forum', label: 'Chat' },
+      { to: '/balanco', icon: 'fact_check', label: 'Balanço' },
+      { to: '/cozinha', icon: 'restaurant', label: 'Cozinha' },
+      { to: '/motorista', icon: 'local_shipping', label: 'Motorista' },
     ],
   },
   {

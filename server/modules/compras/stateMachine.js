@@ -72,9 +72,13 @@ class CompraStateMachine {
     }
 
     const { query } = require("../../db");
+    // A tabela compras não tem coluna updated_by (nem nas migrations, nem
+    // no snapshot real do banco): o UPDATE a referenciava e toda transição
+    // falhava em runtime antes de emitir o evento — receive() nunca chegava
+    // a emitir compra_recebida. Removido da query; usuarioId segue no evento.
     await query(
-      "UPDATE compras SET status = $1, updated_at = GETDATE(), updated_by = $2 WHERE id = $3 AND company_id = $4",
-      [novo, usuarioId, compra.id, companyId],
+      "UPDATE compras SET status = $1, updated_at = GETDATE() WHERE id = $2 AND company_id = $3",
+      [novo, compra.id, companyId],
     );
 
     const EventBus = require("../_events");
@@ -91,7 +95,7 @@ class CompraStateMachine {
   }
 
   static transicoesPermitidas(statusAtual) {
-    const atual = String(statusAtual || "DRAFT").toUpperCase();
+    const atual = String(statusAtual || "").toUpperCase();
     return TRANSICOES_VALIDAS[atual] || [];
   }
 }

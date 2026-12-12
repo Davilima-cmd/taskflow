@@ -175,8 +175,11 @@ export default function UserModal({ isOpen, onClose, onSave, initialData }) {
               style={{ width: '100%' }}
             >
               <option value="ADMIN">Administrador (Acesso Total)</option>
+              <option value="GERENTE">Gerente</option>
               <option value="VENDEDOR">Vendedor / Operador</option>
+              <option value="COMPRADOR">Comprador</option>
               <option value="FINANCEIRO">Financeiro</option>
+              <option value="ESTOQUISTA">Estoquista</option>
             </select>
           </div>
 

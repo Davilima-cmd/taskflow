@@ -42,6 +42,8 @@ const formatDateTime = (dateVal) => {
 export default function UserControl() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  // Usuário com o painel de permissões aberto (null = painel fechado).
+  const [permUser, setPermUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -138,7 +140,7 @@ export default function UserControl() {
       <div className="page-header">
         <div>
           <h1 className="page-title">👥 Controle de Usuários</h1>
-          <p className="page-subtitle">Gerencie permissões, perfis de acesso e contas do sistema Red'elicias</p>
+          <p className="page-subtitle">Gerencie permissões, perfis de acesso e contas do sistema Red'elicias. O cargo é o pacote inicial de permissões — use o botão Permissões para ajustar o que cada usuário pode mexer.</p>
         </div>
 
         <button 
@@ -267,6 +269,14 @@ export default function UserControl() {
                       <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
                         <button 
                           type="button"
+                          onClick={() => setPermUser(user)}
+                          className="btn-ghost"
+                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                        >
+                          🔐 Permissões
+                        </button>
+                        <button 
+                          type="button"
                           onClick={() => handleOpenEditModal(user)}
                           className="btn-ghost"
                           style={{ padding: '5px 10px', fontSize: '12px' }}
@@ -306,6 +316,217 @@ export default function UserControl() {
         onSave={handleSaveUser}
         initialData={editingUser}
       />
+
+      {/* Painel de permissões por usuário (Passo 6) */}
+      {permUser && (
+        <PermissionsModal
+          user={permUser}
+          onClose={() => setPermUser(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Painel de permissões por usuário: por módulo e ação, o que o usuário
+// pode mexer. O cargo entra como pacote pré-preenchido (botão "Aplicar
+// pacote do cargo"); salvar grava o conjunto exato em
+// PUT /auth/users/:id/permissoes e passa a valer no próximo login.
+function PermissionsModal({ user, onClose }) {
+  const [catalog, setCatalog] = useState([]);
+  const [checked, setChecked] = useState([]);
+  const [rolePackage, setRolePackage] = useState([]);
+  const [personalized, setPersonalized] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const [catalogRes, userRes] = await Promise.all([
+          api.get('/auth/permissoes/catalogo'),
+          api.get(`/auth/users/${user.id}/permissoes`),
+        ]);
+        if (cancelled) return;
+        setCatalog(Array.isArray(catalogRes.data) ? catalogRes.data : []);
+        const data = userRes.data || {};
+        setChecked(Array.isArray(data.permissoes) ? data.permissoes : []);
+        setRolePackage(Array.isArray(data.pacote_cargo) ? data.pacote_cargo : []);
+        setPersonalized(Boolean(data.permissoes_personalizadas));
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.response?.data?.error || err.response?.data?.message || 'Erro ao carregar permissões.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user.id]);
+
+  const toggle = (codigo) => {
+    setChecked((prev) =>
+      prev.includes(codigo) ? prev.filter((c) => c !== codigo) : [...prev, codigo],
+    );
+  };
+
+  const handleSave = async () => {
+    try {
+      setSaving(true);
+      setError('');
+      await api.put(`/auth/users/${user.id}/permissoes`, { permissoes: checked });
+      onClose();
+    } catch (err) {
+      setError(err.response?.data?.error || err.response?.data?.message || 'Erro ao salvar permissões.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const userRole = user.role || (user.is_admin ? 'ADMIN' : 'VENDEDOR');
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9999,
+        background: 'rgba(0, 0, 0, 0.75)',
+        backdropFilter: 'blur(6px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+      }}
+      onClick={onClose}
+    >
+      <div
+        className="card"
+        style={{
+          width: '100%',
+          maxWidth: '640px',
+          maxHeight: '85vh',
+          overflowY: 'auto',
+          padding: '28px',
+          borderRadius: '16px',
+          boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
+          background: 'var(--surface, #16161a)',
+          border: '1px solid var(--glass-border, var(--k-panel-high))',
+          position: 'relative',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          onClick={onClose}
+          type="button"
+          aria-label="Fechar painel"
+          style={{
+            position: 'absolute',
+            top: '20px',
+            right: '20px',
+            background: 'transparent',
+            border: 'none',
+            color: 'var(--ink-soft, #888)',
+            fontSize: '20px',
+            cursor: 'pointer',
+            lineHeight: 1,
+          }}
+        >
+          ✕
+        </button>
+
+        <div style={{ marginBottom: '20px' }}>
+          <h2 style={{ fontSize: '20px', fontWeight: 700, color: 'var(--ink, #fff)' }}>
+            🔐 Permissões — {user.name}
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--ink-soft, #888)', marginTop: '4px' }}>
+            Cargo {userRole} · {personalized ? 'Permissões personalizadas (vale o conjunto abaixo)' : 'Seguindo o pacote do cargo'} · passa a valer no próximo login.
+          </p>
+        </div>
+
+        {loading ? (
+          <p style={{ color: 'var(--ink-soft)', textAlign: 'center', padding: '24px' }}>
+            Carregando permissões...
+          </p>
+        ) : error ? (
+          <p style={{ color: 'var(--k-danger-soft-ink, #f87171)', padding: '12px 0' }}>{error}</p>
+        ) : catalog.length === 0 ? (
+          <p style={{ color: 'var(--ink-soft)', padding: '12px 0' }}>
+            Nenhuma permissão no catálogo.
+          </p>
+        ) : (
+          catalog.map((group) => (
+            <div key={group.modulo} style={{ marginBottom: '20px' }}>
+              <h3 style={{ fontSize: '13px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-soft)', marginBottom: '8px' }}>
+                {group.titulo || group.modulo}
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 16px' }}>
+                {group.itens.map((item) => (
+                  <label key={item.codigo} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13.5px', color: 'var(--ink)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={checked.includes(item.codigo)}
+                      onChange={() => toggle(item.codigo)}
+                    />
+                    <span>{item.descricao || item.codigo}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+
+        {error && !loading && (
+          <p style={{ color: 'var(--k-danger-soft-ink, #f87171)', marginBottom: '12px' }}>{error}</p>
+        )}
+
+        <div style={{ display: 'flex', gap: '12px', justifyContent: 'space-between', flexWrap: 'wrap', marginTop: '12px' }}>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setChecked(rolePackage)}
+              disabled={loading || saving}
+              style={{ padding: '10px 14px', fontSize: '13px' }}
+            >
+              Aplicar pacote do cargo
+            </button>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => setChecked([])}
+              disabled={loading || saving}
+              style={{ padding: '10px 14px', fontSize: '13px' }}
+            >
+              Limpar
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={onClose}
+              disabled={saving}
+              style={{ padding: '10px 18px', fontSize: '13px' }}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleSave}
+              disabled={loading || saving}
+              style={{ padding: '10px 20px', fontSize: '13px', fontWeight: 600, opacity: saving ? 0.7 : 1, cursor: saving ? 'not-allowed' : 'pointer' }}
+            >
+              {saving ? 'Salvando...' : '✓ Salvar permissões'}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

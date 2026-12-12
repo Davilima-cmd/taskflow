@@ -1,4 +1,6 @@
 const FinanceiroService = require("./service");
+const ConciliacaoService = require("./conciliacaoService");
+const RelatoriosService = require("./relatorios");
 
 class FinanceiroController {
   async index(req, res) {
@@ -53,7 +55,11 @@ class FinanceiroController {
 
   async markPaid(req, res) {
     try {
-      return res.json(await FinanceiroService.markPaid(req.user, req.params.id));
+      return res.json(
+        await FinanceiroService.markPaid(req.user, req.params.id, {
+          forma_pagamento: req.body && req.body.forma_pagamento,
+        }),
+      );
     } catch (error) {
       console.error("? [FinanceiroController.markPaid]:", error);
       return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao marcar como pago." });
@@ -75,6 +81,98 @@ class FinanceiroController {
     } catch (error) {
       console.error("? [FinanceiroController.destroy]:", error);
       return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao eliminar lan?amento." });
+    }
+  }
+
+  // --- Conciliação bancária (Passo 5) -------------------------------------
+  // O enforcement é nas rotas (server/modules/financeiro/routes.js):
+  // conciliação exige `financeiro.conciliacao.*` — ver reconciliação.
+
+  async importarOfx(req, res) {
+    try {
+      const result = await ConciliacaoService.importarOfx(req.user, req.body || {});
+      return res.status(201).json(result);
+    } catch (error) {
+      console.error("? [FinanceiroController.importarOfx]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao importar OFX." });
+    }
+  }
+
+  async listarImports(req, res) {
+    try {
+      return res.json(await ConciliacaoService.listarImportacoes(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.listarImports]:", error);
+      return res.status(error.statusCode || 500).json({ error: error.message || "Erro ao listar importa?es OFX." });
+    }
+  }
+
+  async listarLinhas(req, res) {
+    try {
+      return res.json(await ConciliacaoService.listarLinhas(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.listarLinhas]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao listar linhas OFX." });
+    }
+  }
+
+  async confirmarCasamento(req, res) {
+    try {
+      return res.json(
+        await ConciliacaoService.confirmarCasamento(req.user, req.params.linhaId, req.body || {}),
+      );
+    } catch (error) {
+      console.error("? [FinanceiroController.confirmarCasamento]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao confirmar casamento." });
+    }
+  }
+
+  async rejeitarCasamento(req, res) {
+    try {
+      return res.json(
+        await ConciliacaoService.rejeitarCasamento(req.user, req.params.linhaId, req.body || {}),
+      );
+    } catch (error) {
+      console.error("? [FinanceiroController.rejeitarCasamento]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao rejeitar casamento." });
+    }
+  }
+
+  async reabrirLinha(req, res) {
+    try {
+      return res.json(await ConciliacaoService.reabrirLinha(req.user, req.params.linhaId));
+    } catch (error) {
+      console.error("? [FinanceiroController.reabrirLinha]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro ao reabrir linha." });
+    }
+  }
+
+  // --- Relatórios (Passo 5) -------------------------------------------------
+
+  async relatorioCaixa(req, res) {
+    try {
+      return res.json(await RelatoriosService.relatorioCaixa(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.relatorioCaixa]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro no relatório de caixa." });
+    }
+  }
+
+  async relatorioInadimplencia(req, res) {
+    try {
+      return res.json(await RelatoriosService.relatorioInadimplencia(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.relatorioInadimplencia]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro no relatório de inadimplência." });
+    }
+  }
+
+  async relatorioFaturamento(req, res) {
+    try {
+      return res.json(await RelatoriosService.relatorioFaturamento(req.user, req.query || {}));
+    } catch (error) {
+      console.error("? [FinanceiroController.relatorioFaturamento]:", error);
+      return res.status(error.statusCode || 400).json({ error: error.message || "Erro no relatório de faturamento." });
     }
   }
 }

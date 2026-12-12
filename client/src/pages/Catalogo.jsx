@@ -17,6 +17,17 @@ const productStock = (product) => Number(product.stock_quantity ?? product.estoq
 const productCategory = (product) => product.category || product.categoria || 'Sem categoria';
 const productImage = (product) => product.image || product.image_url || product.foto || '';
 
+// Tipos de produto (Passo 4) — mesma lista de
+// server/modules/estoque/tiposProduto.js e da migration 007.
+const TIPO_LABEL = {
+  produzido: 'Produzido',
+  materia_prima: 'Matéria-prima',
+  insumo: 'Insumo',
+  mercadoria: 'Mercadoria',
+  outro: 'Outro',
+};
+const productTipo = (product) => TIPO_LABEL[product.tipo] || product.tipo || '—';
+
 export default function Catalogo() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -248,6 +259,7 @@ export default function Catalogo() {
                 <tr>
                   <th>Produto</th>
                   <th>Categoria</th>
+                  <th>Tipo</th>
                   <th>Estoque</th>
                   <th style={{ textAlign: 'right' }}>Preço</th>
                   <th style={{ textAlign: 'right' }}>Ações</th>
@@ -256,7 +268,7 @@ export default function Catalogo() {
               <tbody>
                 {products.length === 0 ? (
                   <tr>
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <div className="k-empty">Nenhum produto encontrado.</div>
                     </td>
                   </tr>
@@ -293,6 +305,7 @@ export default function Catalogo() {
                           </div>
                         </td>
                         <td className="t-muted">{productCategory(product)}</td>
+                        <td className="t-muted">{productTipo(product)}</td>
                         <td>
                           <span className={`k-pill ${stock > 0 ? 'success' : 'danger'}`}>
                             {stock > 0 ? `${stock} un` : 'Esgotado'}

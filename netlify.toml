@@ -1,0 +1,40 @@
+# Netlify — hospeda SÓ o frontend (client/, React + Vite).
+#
+# O backend Express + SQL Server NÃO roda no Netlify: ele precisa de um
+# host de servidor à parte (ex.: Render, Railway, VPS ou Azure). Sem o
+# backend no ar, o frontend abre, mas login, pedidos e todo o resto
+# falham — o Netlify serve só as páginas.
+#
+# Como o frontend descobre a URL da API:
+#   client/src/services/api.js usa `import.meta.env.VITE_API_URL || '/api'`.
+#   - Em desenvolvimento, o proxy do Vite (client/vite.config.js) leva
+#     `/api` para http://localhost:3001 — por isso nada é configurado.
+#   - No Netlify, configure VITE_API_URL no painel do site
+#     (Site settings → Environment variables) com a URL pública do
+#     backend, ex.: VITE_API_URL=https://taskflow-api.exemplo.com/api
+#     (com o `/api` no fim). ATENÇÃO: o Vite embute a variável no build —
+#     ela precisa estar definida ANTES do deploy; trocar o valor exige
+#     novo deploy. Sem ela, o frontend chama `/api` relativo ao próprio
+#     Netlify, onde não há API.
+#   - Tempo real: as telas Cozinha/Motorista abrem o Socket.IO com
+#     `io('/')` (relativo) e caem no polling de 30 s quando não há
+#     servidor Socket.IO na mesma origem — no Netlify, o tempo real não
+#     chega até o socket ser parametrizado com a URL do backend.
+#
+# Publicar (só o Davi, no painel do Netlify — nada aqui cria site/conta):
+#   1. New site → Import an existing project → Davilima-cmd/taskflow
+#      → branch fix/ligar-fluxo-pedido-estoque-financeiro (ou main depois
+#      do merge).
+#   2. As configurações abaixo já vêm deste arquivo (base client, build
+#      `npm run build`, pasta publicada dist); só falta VITE_API_URL.
+[build]
+  base = "client"
+  command = "npm run build"
+  publish = "dist"
+
+# SPA fallback: o React Router resolve as rotas no cliente; sem isto,
+# recarregar /pedidos, /financeiro etc. direto no Netlify daria 404.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

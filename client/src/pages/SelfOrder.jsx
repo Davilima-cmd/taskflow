@@ -27,6 +27,20 @@ export default function SelfOrder() {
   const [receiptState, setReceiptState] = useState("idle"); // idle | uploading | sent | error
   const [receiptMsg, setReceiptMsg] = useState("");
 
+  // Acompanhamento do pedido pelo cliente (passo 8): número + telefone.
+  const [trackForm, setTrackForm] = useState({ pedido: "", telefone: "" });
+  const [tracking, setTracking] = useState(null);
+  const [trackingState, setTrackingState] = useState("idle"); // idle | loading | error
+  const [trackingMsg, setTrackingMsg] = useState("");
+
+  const ETAPA_LABEL = {
+    aguardando_pagamento: "Aguardando pagamento",
+    comprovante_em_validacao: "Comprovante em validação",
+    comprovante_rejeitado: "Comprovante rejeitado",
+    pagamento_confirmado_em_producao: "Pagamento confirmado · em produção",
+    saiu_para_entrega: "Faturado · saiu para entrega",
+  };
+
   const loadConfig = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -175,6 +189,31 @@ export default function SelfOrder() {
     setCustomer(EMPTY_CUSTOMER);
   };
 
+  const checkOrder = async (e) => {
+    e.preventDefault();
+    const pedido = trackForm.pedido.trim();
+    const telefone = trackForm.telefone.trim();
+    if (!pedido || !telefone) {
+      setTrackingMsg("Informe o número do pedido e o telefone.");
+      setTrackingState("error");
+      return;
+    }
+    setTrackingState("loading");
+    setTrackingMsg("");
+    setTracking(null);
+    try {
+      const res = await fetch(
+        `/api/public/self-order/acompanhar?pedido=${encodeURIComponent(pedido)}&telefone=${encodeURIComponent(telefone)}`,
+      );
+      if (!res.ok) throw new Error("Pedido não encontrado. Confira o número e o telefone.");
+      setTracking(await res.json());
+      setTrackingState("idle");
+    } catch (err) {
+      setTrackingState("error");
+      setTrackingMsg(err.message || "Não foi possível consultar o pedido.");
+    }
+  };
+
   /* ---------------------------------------------------------------------- */
 
   if (loading) {
@@ -220,6 +259,30 @@ export default function SelfOrder() {
         <span className="k-pill warn">
           <span className="k-dot" /> Atendimento sem fila
         </span>
+        {(config?.instagram_url || config?.messenger_url) && (
+          <div className="so-social">
+            {config?.instagram_url && (
+              <a
+                className="k-btn ghost sm"
+                href={config.instagram_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span className="ms ms-18">photo_camera</span> Ver no Instagram
+              </a>
+            )}
+            {config?.messenger_url && (
+              <a
+                className="k-btn ghost sm"
+                href={config.messenger_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span className="ms ms-18">chat</span> Falar no Messenger
+              </a>
+            )}
+          </div>
+        )}
       </header>
 
       <div className="so-shell">
@@ -245,6 +308,11 @@ export default function SelfOrder() {
                   "Realize o pagamento e aguarde a confirmação da loja."}
               </p>
             </div>
+
+            <p className="so-receipt-hint">
+              Guarde o número do pedido #{placed.order_id ?? "—"} — você pode
+              acompanhar o andamento com seu telefone na página inicial.
+            </p>
 
             {config?.pix_qr && (
               <div className="so-pix">
@@ -310,7 +378,8 @@ export default function SelfOrder() {
           </section>
         ) : (
           /* --------------------------- Fluxo do pedido --------------------------- */
-          <div className="so-grid">
+          <>
+            <div className="so-grid">
             <section className="so-catalog">
               <div className="so-catalog-head">
                 <h1>Monte seu pedido</h1>
@@ -499,6 +568,98 @@ export default function SelfOrder() {
               </form>
             </aside>
           </div>
+
+          <section className="so-track k-card">
+            <h2>
+              <span className="ms ms-18">package_2</span> Acompanhar meu pedido
+            </h2>
+            <p className="so-receipt-hint">
+              Já fez um pedido? Consulte o andamento com o número do pedido e
+              o telefone informado na compra.
+            </p>
+            <form className="so-form" onSubmit={checkOrder}>
+              <div className="so-track-row">
+                <label className="so-field">
+                  <span>Número do pedido</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Ex.: 123"
+                    value={trackForm.pedido}
+                    onChange={(e) =>
+                      setTrackForm({ ...trackForm, pedido: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="so-field">
+                  <span>Telefone / WhatsApp</span>
+                  <input
+                    type="tel"
+                    placeholder="(00) 00000-0000"
+                    value={trackForm.telefone}
+                    onChange={(e) =>
+                      setTrackForm({ ...trackForm, telefone: e.target.value })
+                    }
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="k-btn primary"
+                  disabled={trackingState === "loading"}
+                >
+                  <span className="ms ms-18">search</span>
+                  {trackingState === "loading" ? "Consultando..." : "Consultar"}
+                </button>
+              </div>
+            </form>
+
+            {trackingState === "error" && trackingMsg && (
+              <div className="k-notice danger">
+                <span className="ms ms-18">warning</span> {trackingMsg}
+              </div>
+            )}
+
+            {tracking && (
+              <div className="so-track-result">
+                <p>
+                  Pedido <strong>#{tracking.pedido_id}</strong> ·{" "}
+                  <strong>
+                    {ETAPA_LABEL[tracking.etapa] || tracking.etapa}
+                  </strong>
+                </p>
+                <p>{tracking.etapa_descricao}</p>
+                <p>
+                  Total <strong>{fmtBRL(tracking.valor_total)}</strong> · Pagamento:{" "}
+                  {tracking.status_pagamento}
+                  {tracking.previsao_entrega &&
+                    ` · Previsão: ${new Date(tracking.previsao_entrega).toLocaleDateString("pt-BR")}`}
+                </p>
+                {tracking.aguardando_estoque && (
+                  <p className="so-receipt-hint">
+                    Parte do pedido aguarda reposição de estoque.
+                  </p>
+                )}
+                {Array.isArray(tracking.itens) && tracking.itens.length > 0 && (
+                  <ul className="so-items">
+                    {tracking.itens.map((item, i) => (
+                      <li key={item.product_id || i} className="so-item">
+                        <div className="so-item-info">
+                          <strong>{item.product_name}</strong>
+                          <span>
+                            {item.quantity} × {fmtBRL(item.price)}
+                          </span>
+                        </div>
+                        <span className="so-item-total">
+                          {fmtBRL(item.subtotal || item.quantity * item.price)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+          </>
         )}
       </div>
     </div>

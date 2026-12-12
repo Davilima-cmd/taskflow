@@ -4,6 +4,11 @@ const ApprovalService = require("../infraestrutura/approval/service");
 const EventBus = require("../_events");
 const { requireCompany } = require("../../utils/tenant");
 const { buildPurchaseSuggestion, TIPOS_VALIDOS } = require("./domain");
+const { normalizeTipoProduto } = require("./tiposProduto");
+const {
+  buildReprocessamentoLockKey,
+  escoposReprocessamentoConflitam,
+} = require("./reprocessamento");
 
 function normalizeProdutoPayload(payload = {}) {
   const nome = String(payload.nome || payload.name || "").trim();
@@ -11,10 +16,21 @@ function normalizeProdutoPayload(payload = {}) {
     String(payload.unidade || payload.unidade_medida || "UN").trim() || "UN";
   const observacoes = payload.observacoes
     ? String(payload.observacoes).trim()
-    : null;
+    : payload.description !== undefined
+      ? String(payload.description || "").trim() || null
+      : null;
+  const description =
+    payload.description !== undefined
+      ? String(payload.description || "").trim()
+      : observacoes || "";
 
   return {
     nome,
+    // Aliases canônicos: o cadastro unificado (estoque + catálogo) grava
+    // sempre pelos mesmos campos — `name`/`description`/`price` são o
+    // que o repositório persiste; `nome`/`observacoes`/`preco_venda`
+    // são os nomes usados pelo ERP.
+    name: nome,
     unidade,
     status: String(payload.status || "ativo").trim() || "ativo",
     sku: payload.sku || payload.codigo || null,
@@ -25,8 +41,17 @@ function normalizeProdutoPayload(payload = {}) {
     preco_venda: Number(
       payload.preco_venda ?? payload.preco_venda_unitario ?? payload.price ?? 0,
     ),
+    price: Number(
+      payload.preco_venda ?? payload.preco_venda_unitario ?? payload.price ?? 0,
+    ),
     estoque_minimo: Number(payload.estoque_minimo ?? payload.min_stock ?? 0),
     observacoes,
+    description,
+    category: String(
+      payload.category || payload.categoria || payload.status || "Geral",
+    ).trim(),
+    image_url: payload.image_url ?? null,
+    tipo: normalizeTipoProduto(payload.tipo ?? payload.product_type ?? null),
   };
 }
 
@@ -63,6 +88,15 @@ function auditContext(user, companyId) {
     user_name: (user && (user.name || user.email)) || null,
   };
 }
+
+/**
+ * Trava de concorrência em memória do reprocessamento: um escopo
+ * (empresa + produto + depósito, com "todos" sobrepondo tudo) só roda
+ * um reprocessamento por vez NESTA instância. Entre instâncias, a
+ * trava é o sp_getapplock do repositório, com a mesma chave
+ * (buildReprocessamentoLockKey).
+ */
+const reprocessamentosEmAndamento = [];
 
 function requiresAdjustmentApproval(tipo) {
   const normalized = String(tipo || "").trim().toLowerCase();
@@ -127,9 +161,11 @@ const EstoqueService = {
       ...data,
       company_id: companyId,
       name: data.nome,
-      description: data.observacoes || "",
+      description: data.description,
       price: data.preco_venda,
-      category: data.status || "Geral",
+      category: data.category,
+      image_url: data.image_url,
+      tipo: data.tipo,
       codigo: payload.codigo || payload.sku || null,
     });
 
@@ -141,6 +177,7 @@ const EstoqueService = {
       module: "estoque",
       new_values: {
         nome: data.nome,
+        tipo: data.tipo,
         preco_custo: data.preco_custo,
         preco_venda: data.preco_venda,
         estoque_minimo: data.estoque_minimo,
@@ -168,6 +205,7 @@ const EstoqueService = {
     const changes = AuditService.diff(
       {
         nome: current.name,
+        tipo: current.tipo,
         preco_custo: current.preco_custo,
         preco_venda: current.preco_venda,
         estoque_minimo: current.estoque_minimo,
@@ -175,6 +213,7 @@ const EstoqueService = {
       },
       {
         nome: next.nome,
+        tipo: next.tipo,
         preco_custo: next.preco_custo,
         preco_venda: next.preco_venda,
         estoque_minimo: next.estoque_minimo,
@@ -288,6 +327,65 @@ const EstoqueService = {
       ),
       itens: sugestoes,
     };
+  },
+
+  /**
+   * Reprocessa o estoque: recalcula `saldos_estoque` a partir de
+   * `movimentos_estoque` (tudo ou um produto/depósito específico).
+   * Corrige saldos que divergiram do histórico (ex.: escrita manual
+   * no banco, movimento antigo sem reflexo no saldo).
+   *
+   * Concorrência: a trava em memória impede dois reprocessamentos
+   * sobrepostos nesta instância (409); o repositório ainda aplica
+   * sp_getapplock para instâncias diferentes.
+   */
+  async reprocessarEstoque(user, filters = {}) {
+    const companyId = requireCompany(user, "reprocessar estoque");
+    const produtoId = filters.produto_id ? Number(filters.produto_id) : null;
+    const armazemId = filters.armazem_id ? Number(filters.armazem_id) : null;
+    const escopo = { companyId, produtoId, armazemId };
+
+    if (
+      reprocessamentosEmAndamento.some((ativo) =>
+        escoposReprocessamentoConflitam(ativo, escopo),
+      )
+    ) {
+      throw Object.assign(
+        new Error(
+          "Já existe um reprocessamento de estoque em andamento para este escopo. Tente novamente em instantes.",
+        ),
+        { statusCode: 409 },
+      );
+    }
+
+    reprocessamentosEmAndamento.push(escopo);
+    try {
+      const resultado = await EstoqueRepository.reprocessarEstoque(
+        companyId,
+        { produtoId, armazemId },
+      );
+
+      await AuditService.record({
+        ...auditContext(user, companyId),
+        action: "REPROCESS",
+        entity: "saldos_estoque",
+        module: "estoque",
+        new_values: {
+          produto_id: produtoId,
+          armazem_id: armazemId,
+          movimentos_reprocessados: resultado.movimentos_reprocessados,
+          saldos_corrigidos: resultado.saldos_corrigidos,
+        },
+      });
+
+      return {
+        ...resultado,
+        lock_key: buildReprocessamentoLockKey(companyId, produtoId, armazemId),
+      };
+    } finally {
+      const indice = reprocessamentosEmAndamento.indexOf(escopo);
+      if (indice !== -1) reprocessamentosEmAndamento.splice(indice, 1);
+    }
   },
 
   /**

@@ -72,8 +72,8 @@ const PedidosRepository = {
         assignee_id, position, company_id, product_id, cliente, sabor,
         tamanho, tipo_casca, qtd_casca, quantidade, valor_unitario,
         valor_total, status_pagamento, forma_pagamento, vendedor,
-        customer_id, seller_id, source
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+        customer_id, seller_id, source, aguardando_estoque
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
       RETURNING *`,
       [
         data.board_id,
@@ -100,6 +100,7 @@ const PedidosRepository = {
         data.customer_id,
         data.seller_id,
         data.source,
+        data.aguardando_estoque ? 1 : 0,
       ],
     );
     return rows[0];
@@ -163,6 +164,47 @@ const PedidosRepository = {
     );
   },
 
+  /** Pedidos com a flag aguardando estoque ligada, na ordem de criação. */
+  async listAguardandoEstoque(companyId) {
+    const scope = requireCompanyId(companyId, "listar pedidos aguardando estoque");
+    const { rows } = await db.query(
+      `SELECT t.* FROM tasks t
+        WHERE t.deleted_at IS NULL AND t.company_id = $1 AND t.aguardando_estoque = 1
+        ORDER BY t.created_at ASC, t.id ASC`,
+      [scope],
+    );
+    return rows;
+  },
+
+  /**
+   * Quantidade reservada por (produto, depósito) para um pedido, lida do
+   * livro de movimentos (origem_tipo 'pedido'): reserva soma, cancelamento
+   * subtrai. É a fonte para completar a reserva e para revertê-la.
+   */
+  async reservasPorPedido(taskId, companyId) {
+    const scope = requireCompanyId(companyId, "consultar reservas do pedido");
+    const { rows } = await db.query(
+      `SELECT product_id, armazem_id,
+              COALESCE(SUM(CASE WHEN tipo = 'reserva' THEN quantidade WHEN tipo = 'cancelamento' THEN -quantidade ELSE 0 END), 0) AS reservado
+         FROM movimentos_estoque
+        WHERE company_id = $1 AND origem_tipo = 'pedido' AND origem_id = $2
+          AND tipo IN ('reserva', 'cancelamento')
+        GROUP BY product_id, armazem_id`,
+      [scope, taskId],
+    );
+    return rows;
+  },
+
+  /** Liga/desliga a flag aguardando estoque de um pedido. */
+  async setAguardandoEstoque(taskId, companyId, aguardando) {
+    const scope = requireCompanyId(companyId, "atualizar flag aguardando estoque");
+    const { rowCount } = await db.query(
+      "UPDATE tasks SET aguardando_estoque = $1, updated_at = GETDATE() WHERE id = $2 AND company_id = $3 AND deleted_at IS NULL",
+      [aguardando ? 1 : 0, taskId, scope],
+    );
+    return rowCount > 0;
+  },
+
   async listAll(companyId, { limit = 500, status = null, search = null } = {}) {
     const scope = requireCompanyId(companyId, "listar pedidos");
     const params = [scope];
@@ -186,6 +228,34 @@ const PedidosRepository = {
     sqlText += ` ORDER BY t.created_at DESC LIMIT ${Math.min(Math.max(parseInt(limit, 10) || 500, 1), 2000)}`;
     const { rows } = await db.query(sqlText, params);
     return rows;
+  },
+
+  /**
+   * Resumo de pedidos por status de pagamento, lido do banco.
+   * (Reconciliação: o `summary` do service montava o resumo a partir
+   * dos `filters` da requisição — devolvia o que o chamador mandava.)
+   * pagos: status_pagamento contém "pago"; atrasados: não pagos, não
+   * cancelados, com vencimento passado; pendentes: o restante.
+   */
+  async summary(companyId) {
+    const scope = requireCompanyId(companyId, "resumir pedidos");
+    const { rows } = await db.query(
+      `SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status_pagamento, '')) LIKE '%pago%' THEN 1 ELSE 0 END), 0) AS pagos,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%pago%' AND LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%cancel%' AND (due_date IS NULL OR due_date >= CAST(GETDATE() AS DATE)) THEN 1 ELSE 0 END), 0) AS pendentes,
+        COALESCE(SUM(CASE WHEN LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%pago%' AND LOWER(COALESCE(status_pagamento, '')) NOT LIKE '%cancel%' AND due_date IS NOT NULL AND due_date < CAST(GETDATE() AS DATE) THEN 1 ELSE 0 END), 0) AS atrasados
+      FROM tasks
+      WHERE deleted_at IS NULL AND company_id = $1`,
+      [scope],
+    );
+    const s = rows[0] || {};
+    return {
+      total: parseInt(s.total || 0, 10),
+      pagos: parseInt(s.pagos || 0, 10),
+      pendentes: parseInt(s.pendentes || 0, 10),
+      atrasados: parseInt(s.atrasados || 0, 10),
+    };
   },
 
   async itemsForTask(taskId, companyId = null) {

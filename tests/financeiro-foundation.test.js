@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   normalizeFinanceiroPayload,
   buildResumoFinanceiro,
+  resolveStatus,
 } = require("../server/modules/financeiro/service");
 
 test("normalizeFinanceiroPayload keeps finance values and metadata", () => {
@@ -40,4 +41,30 @@ test("buildResumoFinanceiro aggregates totals and balance", () => {
   assert.equal(summary.payable_pending, 700);
   assert.equal(summary.overdue, 500);
   assert.equal(summary.balance, 3200);
+});
+
+test("resolveStatus nunca marca PAGO por entrega, conclusão ou pagamento declarado", () => {
+  // Entrega/conclusão não é pagamento: PAGO só existe via recebimento
+  // registrado (registrarRecebimento / processaBaixaReceber). Nem a
+  // string "Pago" sozinha prova pagamento.
+  assert.equal(resolveStatus({ status_pagamento: "Pago" }), "PENDENTE");
+  assert.equal(resolveStatus({ status_pagamento: "Entregue" }), "PENDENTE");
+  assert.equal(resolveStatus({ status_pagamento: "Concluído" }), "PENDENTE");
+  assert.equal(
+    resolveStatus({ status_pagamento: "Pendente", column_name: "Concluído" }),
+    "PENDENTE",
+  );
+  assert.equal(resolveStatus({ status_pagamento: "Pendente" }), "PENDENTE");
+});
+
+test("resolveStatus mantém CANCELADO e ATRASADO por vencimento", () => {
+  assert.equal(resolveStatus({ status_pagamento: "Cancelado" }), "CANCELADO");
+  assert.equal(
+    resolveStatus({ status_pagamento: "Pendente", due_date: "2000-01-01" }),
+    "ATRASADO",
+  );
+  assert.equal(
+    resolveStatus({ status_pagamento: "Pendente", due_date: "2999-01-01" }),
+    "PENDENTE",
+  );
 });
