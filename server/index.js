@@ -48,6 +48,16 @@ let PORT = Number(process.env.PORT) || 3001;
 
 const app = express();
 app.disable("x-powered-by");
+
+// Health check para o host (Render: Health Check Path = /health).
+// Fora de /api de propósito: não passa pelo rate limit nem pela trilha de
+// auditoria. Como o listen só acontece depois do initDb (migrations +
+// seeds), responder 200 aqui já significa "banco inicializado e pronto".
+// Sem esta rota, GET / cai no fallback SPA e retorna 404 no host da API
+// (não há client/dist lá) — health check em / reprovaria o deploy.
+app.get("/health", (req, res) => {
+  res.status(200).json({ ok: true, service: "taskflow-api" });
+});
 const server = http.createServer(app);
 
 const uploadsDir = path.join(__dirname, "public/uploads");
