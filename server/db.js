@@ -19,6 +19,54 @@ const sql = require("mssql");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 const runMigrations = require("./database/migrationRunner");
 const bootstrapBoardSeed = require("./database/seeds/bootstrapBoard");
+const defaultAdminSeed = require("./database/seeds/defaultAdmin");
+
+
+/**
+ * Timeout por request (ms). O padrão subiu de 30s para 120s por causa do
+ * primeiro boot: cada migration é UM batch (a 001 cria o schema inteiro) e
+ * no Azure SQL free (serverless, vCore mínimo) esse batch pode passar de
+ * 30s — o driver cancelaria a migration e o boot abortaria em loop.
+ * Depois do primeiro boot, dá para voltar a 30000 via DB_REQUEST_TIMEOUT_MS.
+ */
+function requestTimeoutMs() {
+  const parsed = Number(process.env.DB_REQUEST_TIMEOUT_MS);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 120000;
+}
+
+/**
+ * Erros transitórios de conexão do Azure SQL. O principal é o 40613:
+ * banco serverless pausado (o free pausa após ~15 min idle) — a primeira
+ * conexão acorda o banco e FALHA com 40613; só a tentativa seguinte entra.
+ * Sem retry, o boot morria com process.exit(1) e a primeira requisição
+ * depois da pausa retornava 500. Erros de credencial/firewall NÃO são
+ * transitórios: falham na hora, sem mascarar configuração errada.
+ */
+const TRANSIENT_DB_ERROR_NUMBERS = new Set([
+  40613, // banco indisponível / acordando de pausa
+  40197, // erro ao processar a requisição (reconfiguração)
+  40501, // serviço ocupado / throttling
+  49918, 49919, 49920, // limites de recursos transitórios
+]);
+const TRANSIENT_DB_ERROR_CODES = new Set([
+  "ETIMEOUT",
+  "ECONNRESET",
+  "ECONNABORTED",
+  "ESOCKET",
+]);
+
+function isTransientConnectionError(err) {
+  if (!err) return false;
+  if (TRANSIENT_DB_ERROR_NUMBERS.has(Number(err.number))) return true;
+  if (TRANSIENT_DB_ERROR_CODES.has(String(err.code || ""))) return true;
+  return /\b40613\b/.test(String(err.message || ""));
+}
+
+const CONNECT_RETRY_DELAYS_MS = [5000, 10000, 20000, 30000, 30000];
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function buildConfig() {
   const encrypt =
@@ -46,7 +94,7 @@ function buildConfig() {
         },
         pool: { max: 10, min: 0, idleTimeoutMillis: 30000 },
         connectionTimeout: 60000,
-        requestTimeout: 30000,
+        requestTimeout: requestTimeoutMs(),
       };
     } catch (err) {
       console.warn(
@@ -78,27 +126,50 @@ function buildConfig() {
     },
     pool: { max: 10, min: 0, idleTimeoutMillis: 30000 },
     connectionTimeout: 60000,
-    requestTimeout: 30000,
+    requestTimeout: requestTimeoutMs(),
   };
 }
 
 let poolPromise = null;
 
+async function connectPool(attempt = 0) {
+  const pool = new sql.ConnectionPool(buildConfig());
+  try {
+    await pool.connect();
+  } catch (err) {
+    try {
+      await pool.close();
+    } catch (_) {
+      /* pool que nem conectou: nada a fechar */
+    }
+    if (
+      isTransientConnectionError(err) &&
+      attempt < CONNECT_RETRY_DELAYS_MS.length
+    ) {
+      const delay = CONNECT_RETRY_DELAYS_MS[attempt];
+      console.warn(
+        `[db] conexão transitória falhou (${err.number || err.code || err.message}); ` +
+          `banco pode estar acordando da pausa — nova tentativa em ${delay / 1000}s ` +
+          `(${attempt + 1}/${CONNECT_RETRY_DELAYS_MS.length}).`,
+      );
+      await sleep(delay);
+      return connectPool(attempt + 1);
+    }
+    throw err;
+  }
+  console.log("Azure SQL / SQL Server conectado com sucesso.");
+  pool.on("error", (err) => {
+    console.error("Erro inesperado no pool do SQL Server:", err);
+  });
+  return pool;
+}
+
 function getPool() {
   if (!poolPromise) {
-    poolPromise = new sql.ConnectionPool(buildConfig())
-      .connect()
-      .then((pool) => {
-        console.log("?? Azure SQL / SQL Server conectado com sucesso.");
-        pool.on("error", (err) => {
-          console.error("? Erro inesperado no pool do SQL Server:", err);
-        });
-        return pool;
-      })
-      .catch((err) => {
-        poolPromise = null;
-        throw err;
-      });
+    poolPromise = connectPool().catch((err) => {
+      poolPromise = null;
+      throw err;
+    });
   }
   return poolPromise;
 }
@@ -312,6 +383,10 @@ const initDb = async () => {
     await getPool();
 
     await runMigrations({ query, exec, transaction });
+    // Empresa + admin iniciais (só em banco sem usuários e com
+    // DEFAULT_ADMIN_PASSWORD definida — ver seeds/defaultAdmin.js).
+    // Sem isso, banco novo sobe sem ninguém capaz de logar.
+    await defaultAdminSeed.run({ query });
     await bootstrapBoardSeed.run({ query });
 
     console.log("?? Banco inicializado: migrations versionadas + seeds de bootstrap.");
@@ -340,6 +415,7 @@ module.exports = {
   initDb,
   closeDb,
   translateSql,
+  isTransientConnectionError,
   get pool() {
     return poolPromise;
   },
