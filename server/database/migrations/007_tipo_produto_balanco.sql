@@ -31,6 +31,10 @@ IF COL_LENGTH(N'products', N'tipo') IS NULL
 BEGIN
   ALTER TABLE [products] ADD tipo VARCHAR(30) NOT NULL DEFAULT 'produzido';
 END;
+GO
+-- GO obrigatório aqui: o SQL Server compila o lote inteiro antes de executar,
+-- então o CHECK e o índice abaixo, que referenciam a coluna nova `tipo`,
+-- precisam ficar em outro lote (sem isso: "Invalid column name 'tipo'").
 
 IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CK_products_tipo')
 BEGIN
