@@ -12,8 +12,13 @@
  */
 
 function toPositiveInt(value) {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  // parseInt('12abc') e parseInt('12.5') converteriam ambos para 12.
+  // Não permitir IDs truncados, negativos, fracionários ou inseguros.
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const raw = String(value).trim();
+  if (!/^[0-9]+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 function isGlobalAdmin(user) {
